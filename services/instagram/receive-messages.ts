@@ -124,8 +124,7 @@ function eventsFromPayload(payload: any): InstagramEvent[] {
  * event. Events without non-empty message or reaction content are
  * skipped, including attachment-only messages without text.
  *
- * Event timestamps are multiplied by 1000 before being converted
- * into Date objects, including the Date.now() fallback.
+ * Event timestamps and the Date.now() fallback are in milliseconds.
  *
  * Events are processed sequentially, and the function does not
  * independently catch errors for individual events.
@@ -149,9 +148,10 @@ export async function receiveInstagramMessages(payload: any) {
 
     const account = accounts.find((item) => item.platform.toLowerCase() === 'instagram' && item.platformId === igUserId);
     if (!account) continue;
+    const messageTime = new Date(Number(event.timestamp ?? Date.now()));
     const conversation = await findConversationByPlatformId(messageId)
       ?? await findConversationByContactAndChannel(senderId, account.id)
-      ?? await createConversation({ contactId: senderId, contactName: senderId, channelId: account.id, platform: 'Instagram', lastMessage: event.message?.text ?? event.message_edit?.text ?? '', lastMessageAt: new Date(Number(event.timestamp ?? Date.now()) * 1000), unread: true, avatar: senderId.slice(-2) });
+      ?? await createConversation({ contactId: senderId, contactName: senderId, channelId: account.id, platform: 'Instagram', lastMessage: event.message?.text ?? event.message_edit?.text ?? '', lastMessageAt: messageTime, unread: true, avatar: senderId.slice(-2) });
 
     const attachmentType = event.message?.attachments?.data?.[0]?.type?.toLowerCase();
     const type: MessageContentType = event.reaction
@@ -173,7 +173,7 @@ export async function receiveInstagramMessages(payload: any) {
     if (!content) continue;
     const attachments = event.message?.attachments;
 
-    await createMessage({ conversationId: conversation.id, platform: 'Instagram', platformMessageId: messageId, content, direction: 'received', senderId: null, messageTime: new Date(Number(event.timestamp ?? Date.now()) * 1000), type, platformInfo: { sender: senderId, receiver: igUserId, ...(event.message_edit ? { edit: event.message_edit } : {}), ...(event.reaction ? { reaction: event.reaction } : {}), ...(attachments ? { attachments } : {}) } });
+    await createMessage({ conversationId: conversation.id, platform: 'Instagram', platformMessageId: messageId, content, direction: 'received', senderId: null, messageTime, type, platformInfo: { sender: senderId, receiver: igUserId, ...(event.message_edit ? { edit: event.message_edit } : {}), ...(event.reaction ? { reaction: event.reaction } : {}), ...(attachments ? { attachments } : {}) } });
     stored += 1;
   }
   return { stored };

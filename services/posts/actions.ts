@@ -23,8 +23,28 @@ import {
   updatePostCollection,
 } from '@/services/posts';
 import { getAccountsByIds } from '@/services/accounts';
+import { prisma } from '@neup/core/database/prisma';
 
 const PAGE_SIZE = 15;
+
+/** Lists scheduled post summaries in the requested calendar range. */
+export async function listScheduledPostCollectionsAction(rangeStart: string, rangeEnd: string) {
+  const start = new Date(rangeStart);
+  const end = new Date(rangeEnd);
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start >= end) {
+    throw new Error('Invalid calendar range');
+  }
+
+  const collections = await prisma.postCollection.findMany({
+    where: { status: 'Scheduled', scheduledAt: { gte: start, lt: end } },
+    select: { id: true, content: true, platforms: true, scheduledAt: true },
+    orderBy: [{ scheduledAt: 'asc' }, { id: 'asc' }],
+  });
+
+  return collections.flatMap(({ id, content, platforms, scheduledAt }) =>
+    scheduledAt ? [{ id, content, platforms, scheduledAt: scheduledAt.toISOString() }] : []
+  );
+}
 
 /**
  * Converts an optional Date into an ISO 8601 string so it can be safely

@@ -5,24 +5,21 @@ import * as React from 'react';
 import Link from 'next/link';
 import { Button } from '@neup/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@neup/components/ui/card';
-import { Calendar } from '@neup/components/ui/calendar';
 import { RadioGroup, RadioGroupItem } from '@neup/components/ui/radio-group';
 import { Label } from '@neup/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@neup/components/ui/popover';
 import { Input } from '@neup/components/ui/input';
-import { Calendar as CalendarIcon, Clock, Send, Loader2 } from 'lucide-react';
-	import { format } from 'date-fns';
-	import { cn } from '@neup/core/utils';
-	import { useRouter, useParams } from 'next/navigation';
-	import { useToast } from '@neup/core/hooks/useToast';
-	import { publishPostAction } from '@/services/content/publish';
-	import { getPostCollectionAction, updatePostCollectionAction } from '@/services/posts/actions';
+import { Clock, Send, Loader2 } from 'lucide-react';
+import { format } from 'date-fns';
+import { useRouter, useParams } from 'next/navigation';
+import { useToast } from '@neup/core/hooks/useToast';
+import { publishPostAction } from '@/services/content/publish';
+import { getPostCollectionAction, updatePostCollectionAction } from '@/services/posts/actions';
 
 export default function EditSchedulePage() {
   const params = useParams();
   const id = params.id as string; // This is postCollectionId
   const [scheduleOption, setScheduleOption] = React.useState('now');
-  const [postDate, setPostDate] = React.useState<Date | undefined>();
+  const [postDate, setPostDate] = React.useState('');
   const [postTime, setPostTime] = React.useState('10:00');
   const [isLoading, setIsLoading] = React.useState(true);
   const [isSaving, setIsSaving] = React.useState(false);
@@ -37,7 +34,7 @@ export default function EditSchedulePage() {
         if (data.status === 'Scheduled' && data.scheduledAt) {
           const scheduledDate = new Date(data.scheduledAt);
           setScheduleOption('later');
-          setPostDate(scheduledDate);
+          setPostDate(format(scheduledDate, 'yyyy-MM-dd'));
           setPostTime(format(scheduledDate, 'HH:mm'));
         }
       } else {
@@ -46,7 +43,10 @@ export default function EditSchedulePage() {
       }
       setIsLoading(false);
     };
-    fetchPostCollection();
+    fetchPostCollection().catch(() => {
+      toast({ title: 'Unable to load post', variant: 'destructive' });
+      router.replace('/feed');
+    });
   }, [id, router, toast]);
 
   const handleSchedule = async () => {
@@ -63,9 +63,10 @@ export default function EditSchedulePage() {
           setIsSaving(false);
           return;
         }
-        const [hours, minutes] = postTime.split(':');
-        const scheduledDateTime = new Date(postDate);
-        scheduledDateTime.setHours(parseInt(hours, 10), parseInt(minutes, 10));
+        const scheduledDateTime = new Date(`${postDate}T${postTime}`);
+        if (!Number.isFinite(scheduledDateTime.getTime()) || scheduledDateTime.getTime() <= Date.now()) {
+          throw new Error('Choose a date and time in the future.');
+        }
 
         await updatePostCollectionAction(id, {
           status: 'Scheduled',
@@ -133,21 +134,13 @@ export default function EditSchedulePage() {
             <div className="grid grid-cols-1 gap-4 p-4 border rounded-lg md:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="date">Date</Label>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      id="date"
-                      type="outlined"
-                      className={cn('w-full justify-start text-left font-normal', !postDate && 'text-muted-foreground')}
-                    >
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {postDate ? format(postDate, 'PPP') : <span>Pick a date</span>}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0">
-                    <Calendar mode="single" selected={postDate} onSelect={setPostDate} initialFocus />
-                  </PopoverContent>
-                </Popover>
+                <Input
+                  id="date"
+                  type="date"
+                  min={format(new Date(), 'yyyy-MM-dd')}
+                  value={postDate}
+                  onChange={(event) => setPostDate(event.target.value)}
+                />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="time">Time</Label>

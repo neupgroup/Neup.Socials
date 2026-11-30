@@ -3,28 +3,12 @@
 import * as React from 'react';
 import { Button } from '@neup/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@neup/components/ui/card';
-import { Calendar } from '@neup/components/ui/calendar';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetDescription } from '@neup/components/ui/sheet';
-import { Textarea } from '@neup/components/ui/textarea';
-import { Label } from '@neup/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@neup/components/ui/select';
-import { Popover, PopoverContent, PopoverTrigger } from '@neup/components/ui/popover';
+import Link from 'next/link';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday, isSameDay } from 'date-fns';
+import { addMonths, format, startOfMonth, endOfMonth, eachDayOfInterval, isToday, isSameDay } from 'date-fns';
 import { cn } from '@neup/core/utils';
-import { AIContentAssistant } from '@/components/ai-content-assistant';
-import { Separator } from '@neup/components/ui/separator';
 import { Badge } from '@neup/components/ui/badge';
-
-// Mock scheduled posts data
-const mockScheduledPosts = [
-  { id: 1, date: new Date(2026, 0, 5), platform: 'Twitter', content: 'New product launch!' },
-  { id: 2, date: new Date(2026, 0, 5), platform: 'Facebook', content: 'Check out our latest blog post' },
-  { id: 3, date: new Date(2026, 0, 10), platform: 'Instagram', content: 'Behind the scenes photo' },
-  { id: 4, date: new Date(2026, 0, 15), platform: 'LinkedIn', content: 'Industry insights article' },
-  { id: 5, date: new Date(2026, 0, 20), platform: 'Twitter', content: 'Weekly update thread' },
-  { id: 6, date: new Date(2026, 0, 25), platform: 'Instagram', content: 'Customer testimonial' },
-];
+import { listScheduledPostCollectionsAction } from '@/services/posts/actions';
 
 const getPlatformColor = (platform: string) => {
   switch (platform.toLowerCase()) {
@@ -39,23 +23,37 @@ const getPlatformColor = (platform: string) => {
 export default function SchedulePage() {
   const [currentDate, setCurrentDate] = React.useState(new Date());
   const [selectedDate, setSelectedDate] = React.useState<Date | undefined>(new Date());
-  const [postDate, setPostDate] = React.useState<Date | undefined>();
+  const [scheduledPosts, setScheduledPosts] = React.useState<Awaited<ReturnType<typeof listScheduledPostCollectionsAction>>>([]);
+  const [loadState, setLoadState] = React.useState<'loading' | 'ready' | 'error'>('loading');
 
   const monthStart = startOfMonth(currentDate);
   const monthEnd = endOfMonth(currentDate);
   const daysInMonth = eachDayOfInterval({ start: monthStart, end: monthEnd });
 
-  // Get posts for a specific date
-  const getPostsForDate = (date: Date) => {
-    return mockScheduledPosts.filter(post => isSameDay(post.date, date));
-  };
+  const rangeStart = monthStart.toISOString();
+  const rangeEnd = addMonths(monthStart, 1).toISOString();
 
-  const previousMonth = () => {
-    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() - 1));
-  };
+  React.useEffect(() => {
+    let active = true;
+    listScheduledPostCollectionsAction(rangeStart, rangeEnd).then((posts) => {
+      if (!active) return;
+      setScheduledPosts(posts);
+      setLoadState('ready');
+    }).catch(() => {
+      if (active) setLoadState('error');
+    });
+    return () => { active = false; };
+  }, [rangeStart, rangeEnd]);
 
-  const nextMonth = () => {
-    setCurrentDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1));
+  const getPostsForDate = (date: Date) =>
+    scheduledPosts.filter((post) => isSameDay(new Date(post.scheduledAt), date));
+
+  const changeMonth = (offset: number) => {
+    const month = addMonths(monthStart, offset);
+    setScheduledPosts([]);
+    setLoadState('loading');
+    setCurrentDate(month);
+    setSelectedDate(month);
   };
 
   const selectedDatePosts = selectedDate ? getPostsForDate(selectedDate) : [];
@@ -64,80 +62,12 @@ export default function SchedulePage() {
     <div className="space-y-6 p-6">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold">Content Calendar</h1>
-        <Sheet>
-          <SheetTrigger asChild>
-            <Button>
-              <Plus className="h-4 w-4 mr-2" />
-              Schedule Post
-            </Button>
-          </SheetTrigger>
-          <SheetContent className="sm:max-w-xl w-full overflow-y-auto">
-            <SheetHeader>
-              <SheetTitle>Create a new post</SheetTitle>
-              <SheetDescription>
-                Craft your message, select your platforms, and schedule it for the perfect time.
-              </SheetDescription>
-            </SheetHeader>
-            <div className="space-y-6 py-6">
-              <div className="space-y-2">
-                <Label htmlFor="post-content">Content</Label>
-                <Textarea id="post-content" placeholder="What's on your mind?" rows={5} />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="platform">Platform</Label>
-                  <Select>
-                    <SelectTrigger id="platform">
-                      <SelectValue placeholder="Select platform" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="twitter">Twitter</SelectItem>
-                      <SelectItem value="facebook">Facebook</SelectItem>
-                      <SelectItem value="linkedin">LinkedIn</SelectItem>
-                      <SelectItem value="instagram">Instagram</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="date">Date & Time</Label>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        id="date"
-                        type="outlined"
-                        className={cn(
-                          'w-full justify-start text-left font-normal',
-                          !postDate && 'text-muted-foreground'
-                        )}
-                      >
-                        <CalendarIcon className="mr-2 h-4 w-4" />
-                        {postDate ? format(postDate, 'PPP') : <span>Pick a date</span>}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0">
-                      <Calendar
-                        mode="single"
-                        selected={postDate}
-                        onSelect={setPostDate}
-                        initialFocus
-                      />
-                    </PopoverContent>
-                  </Popover>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2">
-                <Button type="outlined">Save as Draft</Button>
-                <Button>Schedule Post</Button>
-              </div>
-
-              <Separator />
-
-              <AIContentAssistant />
-            </div>
-          </SheetContent>
-        </Sheet>
+        <Button asChild>
+          <Link href="/feed/create">
+            <Plus className="mr-2 h-4 w-4" />
+            Schedule Post
+          </Link>
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -147,10 +77,10 @@ export default function SchedulePage() {
             <div className="flex items-center justify-between">
               <CardTitle>{format(currentDate, 'MMMM yyyy')}</CardTitle>
               <div className="flex gap-2">
-                <Button type="outlined" size="icon" onClick={previousMonth}>
+                <Button type="outlined" size="icon" aria-label="Previous month" onClick={() => changeMonth(-1)}>
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
-                <Button type="outlined" size="icon" onClick={nextMonth}>
+                <Button type="outlined" size="icon" aria-label="Next month" onClick={() => changeMonth(1)}>
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
@@ -205,7 +135,7 @@ export default function SchedulePage() {
                             key={post.id}
                             className={cn(
                               "h-1.5 w-1.5 rounded-full",
-                              getPlatformColor(post.platform)
+                              getPlatformColor(post.platforms[0] ?? '')
                             )}
                           />
                         ))}
@@ -229,7 +159,11 @@ export default function SchedulePage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {selectedDatePosts.length === 0 ? (
+            {loadState === 'loading' ? (
+              <p role="status">Loading scheduled posts…</p>
+            ) : loadState === 'error' ? (
+              <p role="alert">Unable to load scheduled posts.</p>
+            ) : selectedDatePosts.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
                 <CalendarIcon className="h-12 w-12 mx-auto mb-2 opacity-50" />
                 <p>No posts scheduled for this day</p>
@@ -237,17 +171,23 @@ export default function SchedulePage() {
             ) : (
               <div className="space-y-3">
                 {selectedDatePosts.map((post) => (
-                  <div
+                  <Link
                     key={post.id}
-                    className="p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
+                    href={`/feed/collection/${post.id}`}
+                    className="block p-3 rounded-lg border bg-card hover:bg-accent/50 transition-colors"
                   >
-                    <div className="flex items-start justify-between mb-2">
-                      <Badge variant="outline" className={cn("text-white", getPlatformColor(post.platform))}>
-                        {post.platform}
-                      </Badge>
+                    <div className="mb-2 flex flex-wrap items-center gap-2">
+                      {post.platforms.map((platform) => (
+                        <Badge key={platform} variant="outline" className={cn("text-white", getPlatformColor(platform))}>
+                          {platform}
+                        </Badge>
+                      ))}
+                      <time dateTime={post.scheduledAt} className="text-xs text-muted-foreground">
+                        {format(new Date(post.scheduledAt), 'p')}
+                      </time>
                     </div>
                     <p className="text-sm">{post.content}</p>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
