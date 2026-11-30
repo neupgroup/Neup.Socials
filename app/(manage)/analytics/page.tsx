@@ -154,7 +154,7 @@ export default function AnalyticsPage() {
                         </p>
                         <div>
                             <Button
-                                variant="outline"
+                                type="outlined"
                                 size="sm"
                                 onClick={() => {
                                     // Redirect to the add account page to re-authenticate

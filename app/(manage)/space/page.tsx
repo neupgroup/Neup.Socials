@@ -182,7 +182,7 @@ export default function SpacePage() {
                 placeholder="Marketing Team"
               />
             </div>
-            <Button type="submit" disabled={creating}>
+            <Button htmlType="submit" disabled={creating}>
               {creating ? 'Creating...' : 'Create Space'}
             </Button>
           </form>

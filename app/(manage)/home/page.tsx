@@ -121,13 +121,13 @@ export default async function DashboardPage() {
             <Button asChild className="w-full justify-start" variant="secondary">
               <Link href="/feed/create">Draft New Campaign Post</Link>
             </Button>
-            <Button asChild className="w-full justify-start" variant="outline">
+            <Button asChild className="w-full justify-start" type="outlined">
               <Link href="/accounts">Manage Connected Accounts</Link>
             </Button>
-            <Button asChild className="w-full justify-start" variant="outline">
+            <Button asChild className="w-full justify-start" type="outlined">
               <Link href="/uploads">Review Media Library</Link>
             </Button>
-            <Button asChild className="w-full justify-start" variant="outline">
+            <Button asChild className="w-full justify-start" type="outlined">
               <Link href="/settings">Open Settings</Link>
             </Button>
 
