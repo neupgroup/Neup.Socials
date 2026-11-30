@@ -4,7 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { Calendar, Inbox, LayoutGrid, Settings, Users, PlusSquare, FileText, Upload, ArrowRightLeft, Boxes, Activity } from 'lucide-react';
 import { usePathname, notFound } from 'next/navigation';
-import { Userbar } from '@neup/components/element/userbar';
+import { Userbar } from '@neup/components/elements/userbar';
 import { cn } from '@neup/core/utils';
 
 const navItems = [

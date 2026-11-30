@@ -207,7 +207,7 @@ export default function AccountDetailPage() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-            <Button asChild variant="outline" size="icon">
+            <Button asChild type="outlined" size="icon">
             <Link href="/accounts">
                 <ArrowLeft />
             </Link>
@@ -232,11 +232,11 @@ export default function AccountDetailPage() {
                     </Link>
                 </Button>
             )}
-            <Button variant="outline" onClick={handleSyncPosts} disabled={isSyncing}>
+            <Button type="outlined" onClick={handleSyncPosts} disabled={isSyncing}>
                 {isSyncing ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <RefreshCw className="mr-2 h-4 w-4"/>}
                 Sync Posts
             </Button>
-             <Button variant="outline" onClick={handleRefreshProfile}>
+             <Button type="outlined" onClick={handleRefreshProfile}>
                 Refresh Profile
             </Button>
         </div>
@@ -316,11 +316,11 @@ export default function AccountDetailPage() {
                         <TableCell className="whitespace-nowrap">{post.createdOn ? format(new Date(post.createdOn), 'yyyy-MM-dd HH:mm') : 'N/A'}</TableCell>
                         <TableCell className="text-right">
                         {post.postLink ? (
-                          <Button variant="ghost" size="sm" asChild>
+                          <Button type="ghost" variant="tertiary" size="sm" asChild>
                               <a href={post.postLink} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}><ExternalLink className="mr-2 h-4 w-4" /> View</a>
                           </Button>
                         ) : (
-                          <Button variant="ghost" size="sm" disabled>
+                          <Button type="ghost" variant="tertiary" size="sm" disabled>
                               <ExternalLink className="mr-2 h-4 w-4" /> View
                           </Button>
                         )}

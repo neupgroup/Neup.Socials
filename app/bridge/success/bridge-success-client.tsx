@@ -57,7 +57,7 @@ export default function BridgeSuccessClient() {
             </div>
             <h1 className="text-2xl font-bold tracking-tight">Connection Failed</h1>
             <p className="text-muted-foreground">{error}</p>
-            <Button onClick={handleClose} variant="outline" className="w-full">
+            <Button onClick={handleClose} type="outlined" className="w-full">
               Close and Try Again
             </Button>
           </div>

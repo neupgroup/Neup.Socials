@@ -131,7 +131,7 @@ export default function FetchHistoryPage() {
         <div className="space-y-6">
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                    <Button asChild variant="outline" size="icon">
+                    <Button asChild type="outlined" size="icon">
                         <Link href={`/accounts/${id}`}>
                             <ArrowLeft />
                         </Link>
@@ -142,19 +142,19 @@ export default function FetchHistoryPage() {
                     </div>
                 </div>
                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full md:w-auto">
-                    <Button variant="outline" onClick={() => handleSync('older')} disabled={!!isSyncing || logs.length === 0}>
+                    <Button type="outlined" onClick={() => handleSync('older')} disabled={!!isSyncing || logs.length === 0}>
                         {isSyncing === 'older' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                         Sync Older Posts
                     </Button>
-                    <Button variant="outline" onClick={() => handleSync('newer')} disabled={!!isSyncing}>
+                    <Button type="outlined" onClick={() => handleSync('newer')} disabled={!!isSyncing}>
                         {isSyncing === 'newer' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                         Sync Newer Posts
                     </Button>
-                    <Button variant="outline" onClick={() => handleSync('comments')} disabled={!!isSyncing}>
+                    <Button type="outlined" onClick={() => handleSync('comments')} disabled={!!isSyncing}>
                         {isSyncing === 'comments' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                         Sync Comments
                     </Button>
-                    <Button variant="outline" onClick={() => handleSync('messages')} disabled={!!isSyncing}>
+                    <Button type="outlined" onClick={() => handleSync('messages')} disabled={!!isSyncing}>
                         {isSyncing === 'messages' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                         Sync Messages
                     </Button>

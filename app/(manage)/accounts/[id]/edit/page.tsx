@@ -69,7 +69,7 @@ export default function EditAccountPage() {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
        <div className="flex items-center gap-4">
-        <Button asChild variant="outline" size="icon">
+        <Button asChild type="outlined" size="icon">
           <Link href={`/accounts`}>
             <ArrowLeft />
           </Link>
@@ -103,8 +103,8 @@ export default function EditAccountPage() {
         </Card>
 
         <div className="flex justify-between mt-6">
-           <Button asChild variant="outline" disabled={isSubmitting}><Link href={`/accounts/${id}`}>Cancel</Link></Button>
-          <Button type="submit" disabled={isSubmitting}>
+           <Button asChild type="outlined" disabled={isSubmitting}><Link href={`/accounts/${id}`}>Cancel</Link></Button>
+          <Button htmlType="submit" disabled={isSubmitting}>
             {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Changes
           </Button>

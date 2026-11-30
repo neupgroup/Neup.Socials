@@ -551,7 +551,7 @@ export function AddAccountForm({ embeddedSignupConfigId, oauthStatus }: AddAccou
       )}
 
       <div className="flex items-center gap-4">
-        <Button asChild variant="outline" size="icon">
+        <Button asChild type="outlined" size="icon">
           <Link href="/accounts">
             <ArrowLeft />
           </Link>
@@ -667,7 +667,7 @@ export function AddAccountForm({ embeddedSignupConfigId, oauthStatus }: AddAccou
                     <p className="text-muted-foreground mb-1">
                       {oauthDescription}
                     </p>
-                    <Button onClick={handleOAuthConnect} disabled={isSubmitting} type="button">
+                    <Button onClick={handleOAuthConnect} disabled={isSubmitting} htmlType="button">
                       {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       Continue to {selectedPlatform === 'Instagram' ? 'Instagram Login' : selectedPlatform}
                     </Button>
@@ -738,7 +738,7 @@ export function AddAccountForm({ embeddedSignupConfigId, oauthStatus }: AddAccou
                         </div>
                         <div className="flex flex-wrap items-center gap-3">
                           <Button
-                            type="button"
+                            htmlType="button"
                             variant="secondary"
                             onClick={handlePreverifiedNumberAdd}
                             disabled={isPreverifiedSubmitting}
@@ -758,7 +758,7 @@ export function AddAccountForm({ embeddedSignupConfigId, oauthStatus }: AddAccou
                             Processing embedded signup response...
                           </div>
                         )}
-                        <Button type="button" onClick={handleWhatsAppEmbeddedSignup} disabled={isEmbeddedSubmitting}>
+                        <Button htmlType="button" onClick={handleWhatsAppEmbeddedSignup} disabled={isEmbeddedSubmitting}>
                           {isEmbeddedSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                           Continue with Embedded Signup
                         </Button>
@@ -799,7 +799,7 @@ export function AddAccountForm({ embeddedSignupConfigId, oauthStatus }: AddAccou
 
                 {(isLegacyFlow || (isWhatsAppFlow && whatsappConnectMode === 'manual')) && (
                   <div className="flex justify-end pt-4">
-                    <Button type="submit" disabled={isSubmitting || (isWhatsAppFlow && whatsappConnectMode === 'embedded')}>
+                    <Button htmlType="submit" disabled={isSubmitting || (isWhatsAppFlow && whatsappConnectMode === 'embedded')}>
                       {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       Connect {selectedPlatform}
                     </Button>
