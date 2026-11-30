@@ -95,7 +95,7 @@ function ConversationComposer({
 }) {
     return (
         <div className="sticky bottom-0 z-20 shrink-0 border-t bg-background p-4">
-            {replyingTo ? <div className="mb-2 flex items-center justify-between rounded-md border-l-2 border-primary bg-muted px-3 py-2 text-xs"><span className="truncate">Replying to: {replyingTo.text || 'Unsupported message'}</span><Button type="button" variant="ghost" size="sm" onClick={onCancelReply}>Cancel</Button></div> : null}
+            {replyingTo ? <div className="mb-2 flex items-center justify-between rounded-md border-l-2 border-primary bg-muted px-3 py-2 text-xs"><span className="truncate">Replying to: {replyingTo.text || 'Unsupported message'}</span><Button htmlType="button" type="ghost" variant="tertiary" size="sm" onClick={onCancelReply}>Cancel</Button></div> : null}
             <form
                 onSubmit={(event) => {
                     event.preventDefault();
@@ -110,7 +110,7 @@ function ConversationComposer({
                     disabled={disabled || sending}
                     className="flex-1"
                 />
-                <Button type="submit" disabled={disabled || sending || !reply.trim()}>
+                <Button htmlType="submit" disabled={disabled || sending || !reply.trim()}>
                     {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 </Button>
             </form>
@@ -500,15 +500,15 @@ export default function ConversationPage() {
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="icon">
+                        <Button type="ghost" variant="tertiary" size="icon">
                             <Phone className="h-4 w-4" />
                         </Button>
-                        <Button variant="ghost" size="icon">
+                        <Button type="ghost" variant="tertiary" size="icon">
                             <Video className="h-4 w-4" />
                         </Button>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon">
+                                <Button type="ghost" variant="tertiary" size="icon">
                                     <MoreVertical className="h-4 w-4" />
                                 </Button>
                             </DropdownMenuTrigger>
@@ -572,7 +572,7 @@ export default function ConversationPage() {
                                     </div>
                                 )}
                             </div>
-                            {conversation.platform === 'Instagram' && !msg.id.startsWith('temp_') ? <Button type="button" variant="ghost" size="icon" className="h-7 w-7 self-center opacity-0 transition-opacity group-hover:opacity-100" onClick={() => setReplyingTo(msg)} aria-label="Reply to message"><Reply className="h-3.5 w-3.5" /></Button> : null}
+                            {conversation.platform === 'Instagram' && !msg.id.startsWith('temp_') ? <Button htmlType="button" type="ghost" variant="tertiary" size="icon" className="h-7 w-7 self-center opacity-0 transition-opacity group-hover:opacity-100" onClick={() => setReplyingTo(msg)} aria-label="Reply to message"><Reply className="h-3.5 w-3.5" /></Button> : null}
                             {msg.sender === 'agent' && (
                                 <Avatar className="h-8 w-8">
                                     <AvatarImage src="https://placehold.co/40x40" alt="Agent" />

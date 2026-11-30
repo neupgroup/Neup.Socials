@@ -27,7 +27,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@neup/components/ui/avatar'
 import { Input } from '@neup/components/ui/input';
 import { Badge } from '@neup/components/ui/badge';
 import { Sheet, SheetContent } from '@neup/components/ui/sheet';
-import { Userbar } from '@neup/components/element/userbar';
+import { Userbar } from '@neup/components/elements/userbar';
 import { formatDistanceToNow } from 'date-fns';
 import { listConversationsAction } from '@/services/conversations/actions';
 import type { ConversationFilter } from '@/services/conversations';
@@ -178,13 +178,13 @@ function InboxSidebarContent({
                         {inboxNavItems.map((item) => (
                             <li key={item.href}>
                                 <NavButton
-                                    type="button"
+                                    type="ghost"
                                     active={
                                         item.filter
                                             ? filter === item.filter
                                             : pathname === item.href
                                     }
-                                    variant="text"
+                                    variant="tertiary"
                                     className="w-full justify-start hover:!bg-transparent hover:!text-foreground active:!bg-transparent active:!text-foreground data-[active=true]:!bg-primary/20 data-[active=true]:!text-primary data-[active=true]:hover:!bg-primary/30"
                                     onClick={() => router.push(item.href)}
                                 >
@@ -535,7 +535,7 @@ function InboxLayoutClientContent({
                     {/* Mobile Header */}
                     <header className="sticky top-0 z-10 flex md:hidden h-14 items-center gap-4 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4">
                         <Button
-                            variant="ghost"
+                            type="ghost" variant="tertiary"
                             size="icon"
                             className="md:hidden"
                             onClick={() => setMobileOpen(true)}
@@ -546,7 +546,7 @@ function InboxLayoutClientContent({
                         <h1 className="text-lg font-semibold">Inbox</h1>
 
                         <div className="ml-auto flex items-center gap-2">
-                            <Button variant="ghost" size="icon">
+                            <Button type="ghost" variant="tertiary" size="icon">
                                 <Search className="h-4 w-4" />
                             </Button>
 

@@ -171,7 +171,7 @@ export default function InboxPageClient() {
       <div className="h-full overflow-y-auto">
         <div className="mx-auto max-w-3xl px-6 py-8 space-y-6">
           <div className="flex items-center gap-3">
-            <Button asChild variant="outline" size="icon">
+            <Button asChild type="outlined" size="icon">
               <Link href="/inbox">
                 <ArrowLeft className="h-4 w-4" />
               </Link>
@@ -359,7 +359,7 @@ export default function InboxPageClient() {
                     <div className="mt-3">
                       <div className="flex flex-wrap gap-2">
                         {item.commentId && item.postId ? (
-                          <Button asChild type="button" size="sm" variant="secondary">
+                          <Button asChild htmlType="button" size="sm" variant="secondary">
                             <Link
                               href={`/inbox?type=facebookComment&comment=${encodeURIComponent(item.commentId)}&post=${encodeURIComponent(item.postId)}&page=${encodeURIComponent(item.pageId)}`}
                             >
@@ -368,9 +368,9 @@ export default function InboxPageClient() {
                           </Button>
                         ) : null}
                         <Button
-                          type="button"
+                          htmlType="button"
                           size="sm"
-                          variant="outline"
+                          type="outlined"
                           disabled={sendingTo === item.id}
                           onClick={() => handleMessageCommenter(item)}
                         >
