@@ -110,7 +110,7 @@ export default function ViewUploadPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
        <div className="flex items-center gap-4">
-        <Button asChild variant="outline" size="icon">
+        <Button asChild type="outlined" size="icon">
           <Link href="/uploads">
             <ArrowLeft />
           </Link>
@@ -167,7 +167,7 @@ export default function ViewUploadPage() {
                                     <TableCell className="truncate max-w-md">{post.content}</TableCell>
                                     <TableCell>{post.status}</TableCell>
                                     <TableCell className="text-right">
-                                        <Button asChild variant="ghost" size="sm">
+                                        <Button asChild type="ghost" variant="tertiary" size="sm">
                                             <Link href={`/feed/collection/${post.id}`}>View Post</Link>
                                         </Button>
                                     </TableCell>

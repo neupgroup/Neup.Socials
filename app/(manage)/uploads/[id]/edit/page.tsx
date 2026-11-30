@@ -58,7 +58,7 @@ export default function EditUploadPage() {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
        <div className="flex items-center gap-4">
-        <Button asChild variant="outline" size="icon">
+        <Button asChild type="outlined" size="icon">
           <Link href={`/uploads/${id}`}>
             <ArrowLeft />
           </Link>
@@ -91,7 +91,7 @@ export default function EditUploadPage() {
         </Card>
 
         <div className="flex justify-end mt-6">
-          <Button type="submit" disabled={isSubmitting}>
+          <Button htmlType="submit" disabled={isSubmitting}>
             {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Save Changes
           </Button>
