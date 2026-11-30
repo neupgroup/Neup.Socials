@@ -21,16 +21,42 @@ import { getFacebookConversationMessages } from '@/services/platform/facebook/co
  * @param value The date to convert, or null/undefined if not set.
  * @returns The ISO string representation of the date, or null if no date was given.
  */
-const toIso = (value?: Date | null) => (value ? value.toISOString() : null);
+const toIso = (value?: Date | null, field = 'date', conversationId?: string) => {
+  if (value == null) return null;
 
+  const date = value instanceof Date ? value : new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    console.error(`Invalid ${field} for conversation ${conversationId}:`, value);
+    return null;
+  }
+
+  return date.toISOString();
+};
 /**
  * Converts a conversation record into a plain, serializable object by turning
  * its `lastMessageAt` and `createdAt` dates into ISO strings.
  * @param conversation The conversation record returned by getConversation, or null if none was found.
  * @returns The conversation with its date fields serialized, or null if no conversation was provided.
  */
-const serializeConversation = (conversation: Awaited<ReturnType<typeof getConversation>>) => conversation ? { ...conversation, lastMessageAt: toIso(conversation.lastMessageAt), createdAt: toIso(conversation.createdAt) } : null;
-
+const serializeConversation = (
+  conversation: Awaited<ReturnType<typeof getConversation>>
+) =>
+  conversation
+    ? {
+        ...conversation,
+        lastMessageAt: toIso(
+          conversation.lastMessageAt,
+          'lastMessageAt',
+          conversation.id
+        ),
+        createdAt: toIso(
+          conversation.createdAt,
+          'createdAt',
+          conversation.id
+        ),
+      }
+    : null;
 /**
  * Converts a message record into a plain, serializable object by turning its
  * `messageTime` date into an ISO string.
@@ -54,8 +80,10 @@ async function restoreConversationMessages(conversation: NonNullable<Awaited<Ret
   const platformConversationId = platformInfo?.conversationId;
   if (!platformConversationId) return;
 
-  const account = (await listAccounts()).find((item) =>
-    item.id === conversation.channelId || item.platformId === conversation.channelId
+  const account = (await listAccounts()).find(
+    (item: { id: string; platformId: string }) =>
+      item.id === conversation.channelId ||
+      item.platformId === conversation.channelId
   );
   if (!account?.encryptedToken) return;
   const accessToken = await decrypt(account.encryptedToken);
@@ -262,7 +290,11 @@ export async function getOlderFacebookMessages({ localConversationId, cursor }: 
   const conversation = await getConversation(localConversationId);
   if (!conversation) throw new Error('Conversation not found.');
   const info = (conversation.moreDetails as any)?.platformInfo;
-  const account = (await listAccounts()).find((item) => item.id === conversation.channelId || item.platformId === conversation.channelId);
+  const account = (await listAccounts()).find(
+    (item: { id: string; platformId: string }) =>
+      item.id === conversation.channelId ||
+      item.platformId === conversation.channelId
+  );
   if (!account?.encryptedToken || !info?.conversationId) throw new Error('Facebook conversation credentials are missing.');
   const page = await getFacebookConversationMessages({ conversationId: info.conversationId, accessToken: await decrypt(account.encryptedToken), before: cursor });
   return saveMessagePage(localConversationId, 'Facebook', page, account);
@@ -280,7 +312,11 @@ export async function getNewerFacebookMessages({ localConversationId, cursor }: 
   const conversation = await getConversation(localConversationId);
   if (!conversation) throw new Error('Conversation not found.');
   const info = (conversation.moreDetails as any)?.platformInfo;
-  const account = (await listAccounts()).find((item) => item.id === conversation.channelId || item.platformId === conversation.channelId);
+  const account = (await listAccounts()).find(
+    (item: { id: string; platformId: string }) =>
+      item.id === conversation.channelId ||
+      item.platformId === conversation.channelId
+  );
   if (!account?.encryptedToken || !info?.conversationId) throw new Error('Facebook conversation credentials are missing.');
   const page = await getFacebookConversationMessages({ conversationId: info.conversationId, accessToken: await decrypt(account.encryptedToken), after: cursor });
   return saveMessagePage(localConversationId, 'Facebook', page, account);
@@ -299,7 +335,11 @@ export async function getOlderInstagramMessages({ localConversationId, cursor }:
   const conversation = await getConversation(localConversationId);
   if (!conversation) throw new Error('Conversation not found.');
   const info = (conversation.moreDetails as any)?.platformInfo;
-  const account = (await listAccounts()).find((item) => item.id === conversation.channelId || item.platformId === conversation.channelId);
+  const account = (await listAccounts()).find(
+    (item: { id: string; platformId: string }) =>
+      item.id === conversation.channelId ||
+      item.platformId === conversation.channelId
+  );
   if (!account?.encryptedToken || !info?.conversationId) throw new Error('Instagram conversation credentials are missing.');
   const page = await getInstagramConversationMessages({ conversationId: info.conversationId, accessToken: await decrypt(account.encryptedToken), after: cursor });
   return saveMessagePage(localConversationId, 'Instagram', page, account);
@@ -356,7 +396,10 @@ export async function getNewerInstagramMessages({ localConversationId, cursor }:
  */
 export async function listInstagramConversationsAction() {
   const accounts = await listAccounts({ owner: 'neupkishor' });
-  const account = accounts.find((item) => item.platform.toLowerCase() === 'instagram');
+  const account = accounts.find(
+    (item: { platform: string }) =>
+      item.platform.toLowerCase() === 'instagram'
+  );
 
   if (!account?.platformId || !account.encryptedToken) {
     console.log('[Instagram conversations] no connected Instagram account found');
@@ -444,7 +487,10 @@ export async function listInstagramConversationsAction() {
  */
 export async function listInstagramConversationMessagesAction(conversationId: string, after?: string): Promise<InstagramConversationMessagesResponse | null> {
   const accounts = await listAccounts({ owner: 'neupkishor' });
-  const account = accounts.find((item) => item.platform.toLowerCase() === 'instagram');
+  const account = accounts.find(
+    (item: { platform: string }) =>
+      item.platform.toLowerCase() === 'instagram'
+  );
 
   if (!account?.encryptedToken) {
     console.log('[Instagram conversation messages] no connected Instagram account found');
