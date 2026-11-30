@@ -1,5 +1,13 @@
+/**
+ * @fileoverview Provides functionality for sending WhatsApp text messages
+ * through the Meta Graph API and handling messaging API responses.
+ */
+
 'use server';
 
+/**
+ * Represents an error response returned by the WhatsApp Graph API.
+ */
 type ErrorResponse = {
   error: {
     message: string;
@@ -10,6 +18,10 @@ type ErrorResponse = {
   };
 };
 
+/**
+ * Represents a successful WhatsApp message submission response,
+ * including recipient information and generated message identifiers.
+ */
 type SendMessageResponse = {
   messaging_product: 'whatsapp';
   contacts: {
@@ -21,9 +33,22 @@ type SendMessageResponse = {
   }[];
 };
 
+/** The Meta Graph API version used for messaging requests. */
 const API_VERSION = 'v20.0';
+
+/** The base URL for versioned Meta Graph API requests. */
 const GRAPH_API_BASE_URL = `https://graph.facebook.com/${API_VERSION}`;
 
+/**
+ * Parses and validates a WhatsApp messaging API response.
+ *
+ * Logs API errors and throws an exception when the HTTP request is unsuccessful.
+ *
+ * @template T The expected successful response type.
+ * @param res The HTTP response returned by the Graph API.
+ * @returns A promise resolving to the parsed API response.
+ * @throws {Error} When the API request is unsuccessful or response parsing fails.
+ */
 async function handleApiResponse<T>(res: Response): Promise<T> {
   const json = await res.json();
   if (!res.ok) {
@@ -41,6 +66,8 @@ async function handleApiResponse<T>(res: Response): Promise<T> {
  * @param recipientPhoneNumber The recipient's phone number.
  * @param message The text message to send.
  * @returns The response from the WhatsApp API.
+ * @throws {Error} When the access token or phone number ID is missing,
+ * the API request fails, or the response cannot be parsed.
  */
 export async function sendTextMessage(
   accessToken: string,

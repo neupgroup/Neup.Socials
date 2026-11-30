@@ -1,3 +1,11 @@
+/**
+ * @fileoverview Provides server-side functionality for retrieving Instagram
+ * media metadata associated with locally stored posts.
+ *
+ * Handles post validation, connected account authentication,
+ * media information retrieval, and error logging.
+ */
+
 'use server';
 
 import { dataStore } from '@/services/repositories';
@@ -5,9 +13,27 @@ import { decrypt } from '@neup/core/helpers/crypto';
 import { logError } from '@/services/error-logging';
 import { instagramRequest } from '@/services/instagram/comments/shared';
 
+/**
+ * Determines whether a platform identifier represents Instagram.
+ *
+ * Performs a case-insensitive comparison and safely handles null
+ * or undefined platform values.
+ *
+ * @param platform - The platform identifier to evaluate.
+ * @returns Whether the platform represents Instagram.
+ */
 const isInstagramPlatform = (platform: string | null | undefined) =>
   (platform ?? '').toLowerCase() === 'instagram';
 
+/**
+ * Represents media metadata returned by the Instagram Graph API.
+ *
+ * @property id - The unique identifier of the Instagram media object.
+ * @property media_type - The type of media returned by Instagram.
+ * @property media_product_type - The Instagram product category associated
+ * with the media, such as feed, reels, or stories.
+ * @property permalink - The permanent URL associated with the media object.
+ */
 type InstagramMediaResponse = {
   id?: string;
   media_type?: string;
@@ -15,6 +41,16 @@ type InstagramMediaResponse = {
   permalink?: string;
 };
 
+/**
+ * Represents the result of retrieving Instagram post media metadata.
+ *
+ * @property success - Whether media retrieval completed successfully.
+ * @property mediaId - The platform-specific identifier of the media object.
+ * @property mediaType - The type of Instagram media.
+ * @property mediaProductType - The Instagram product category of the media.
+ * @property permalink - The permanent URL of the Instagram media.
+ * @property error - Optional error message describing a retrieval failure.
+ */
 export type InstagramPostMediaResult = {
   success: boolean;
   mediaId?: string;
@@ -24,6 +60,21 @@ export type InstagramPostMediaResult = {
   error?: string;
 };
 
+/**
+ * Retrieves Instagram media metadata for a specified local post.
+ *
+ * Validates the post and its connected account, decrypts the Instagram
+ * access token, and requests the media identifier, media type,
+ * media product type, and permalink from the Instagram Graph API.
+ *
+ * @param postId - The unique identifier of the local post record.
+ * @returns A promise resolving to the operation status, Instagram
+ * media metadata, or an error message.
+ *
+ * @remarks
+ * Falls back to the locally stored platform post identifier when the
+ * API response does not include a media identifier.
+ */
 export async function getInstagramPostMediaAction(
   postId: string
 ): Promise<InstagramPostMediaResult> {

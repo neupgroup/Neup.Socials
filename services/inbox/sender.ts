@@ -1,5 +1,15 @@
 'use server';
 
+/**
+ * @module services/inbox/sender
+ *
+ * Provides a unified server-side interface for sending outgoing messages
+ * through supported social media platforms.
+ *
+ * Resolves connected accounts, decrypts platform credentials, delegates
+ * message delivery, and handles delivery errors.
+ */
+
 import { logError } from "@/services/error-logging";
 import { sendTextMessage as sendWhatsAppMessage } from '@/services/whatsapp/api.send-message';
 import { sendFacebookMessage } from '@/services/platform/facebook/message.send';
@@ -7,6 +17,14 @@ import { decrypt } from "@neup/core/helpers/crypto";
 import { recordOutgoingMessageAction } from '@/services/messages/actions';
 import { getInboxAccount } from '@/services/inbox/account-data';
 
+/**
+ * Represents the result of an outgoing message operation.
+ *
+ * @property success - Whether the operation completed successfully.
+ * @property messageId - The platform-generated or simulated message identifier.
+ * @property statusCode - An optional response status code.
+ * @property error - The error message when the operation fails.
+ */
 type SendMessageResult = {
   success: boolean;
   messageId?: string;
@@ -15,14 +33,37 @@ type SendMessageResult = {
 }
 
 /**
- * Sends a reply message to a given platform.
- * This action now fetches the appropriate credentials from Firestore for WhatsApp.
- * @param platform The social media platform (e.g., 'WhatsApp').
- * @param channelId The ID of the connected account document that this message should be sent from.
- * @param recipientId The platform-specific ID of the recipient.
- * @param message The text message to send.
- * @param commentId Optional platform ID of the comment if this is a private reply to a comment.
- * @returns A result object indicating success or failure.
+ * Sends an outgoing reply through a supported social media platform.
+ *
+ * Resolves the connected account and decrypts its stored access token
+ * before delegating message delivery to the appropriate platform service.
+ *
+ * Supports WhatsApp text messages, Instagram direct messages, Facebook
+ * Messenger messages, and Facebook private comment replies.
+ *
+ * For Instagram, the recipient may be resolved using local conversation
+ * metadata or platform conversation participants.
+ *
+ * For Facebook, outgoing messages are recorded in the unified messaging
+ * system following the platform delivery operation.
+ *
+ * Unsupported platforms return a simulated successful response without
+ * delivering an actual message.
+ *
+ * Processing errors are logged and returned as unsuccessful operation results.
+ *
+ * @param platform - The target social media platform.
+ * @param channelId - The internal or platform-specific connected account ID.
+ * @param recipientId - The platform-specific identifier of the message recipient.
+ * @param message - The text content of the outgoing message.
+ * @param contactName - Optional display name used when recording Facebook messages.
+ * @param commentId - Optional Facebook comment ID for private comment replies.
+ * @param pageId - Optional Facebook Page ID used to determine the reply flow.
+ * @param replyToMessageId - Optional platform message ID being replied to on Instagram.
+ * @param conversationId - Optional internal conversation ID used for Instagram
+ * recipient resolution and message delivery.
+ * @returns A result containing the operation status, message identifier,
+ * or error information.
  */
 export async function sendReplyAction(
     platform: string,
@@ -53,7 +94,7 @@ export async function sendReplyAction(
             const phoneNumberId = accountData.platformId;
 
             const result = await sendWhatsAppMessage(accessToken, phoneNumberId, recipientId, message);
-            
+
             const messageId = result.messages?.[0]?.id;
             if (!messageId) {
                 throw new Error('No message ID returned from WhatsApp API.');

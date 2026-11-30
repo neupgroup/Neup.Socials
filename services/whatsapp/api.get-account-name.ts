@@ -1,5 +1,13 @@
+/**
+ * @fileoverview Provides functionality for retrieving WhatsApp Business
+ * phone number display names and verification statuses through the Meta Graph API.
+ */
+
 'use server';
 
+/**
+ * Represents an error response returned by the WhatsApp Graph API.
+ */
 type ErrorResponse = {
   error: {
     message: string;
@@ -10,15 +18,32 @@ type ErrorResponse = {
   };
 };
 
+/**
+ * Represents the display name and name approval status of a WhatsApp
+ * Business phone number.
+ */
 type AccountNameResponse = {
   verified_name: string;
   name_status: 'APPROVED' | 'PENDING_REVIEW' | 'REJECTED';
   id: string;
 };
 
+/** The Meta Graph API version used for account name requests. */
 const API_VERSION = 'v20.0';
+
+/** The base URL for versioned Meta Graph API requests. */
 const GRAPH_API_BASE_URL = `https://graph.facebook.com/${API_VERSION}`;
 
+/**
+ * Parses and validates a WhatsApp Graph API response.
+ *
+ * Logs API errors and throws an exception when the HTTP request is unsuccessful.
+ *
+ * @template T The expected successful response type.
+ * @param res The HTTP response returned by the Graph API.
+ * @returns A promise resolving to the parsed API response.
+ * @throws {Error} When the API request is unsuccessful or response parsing fails.
+ */
 async function handleApiResponse<T>(res: Response): Promise<T> {
   const json = await res.json();
   if (!res.ok) {
@@ -34,6 +59,7 @@ async function handleApiResponse<T>(res: Response): Promise<T> {
  * @param phoneNumberId The ID of the phone number.
  * @param accessToken The access token associated with the WhatsApp Business Account.
  * @returns An object with the verified_name and name_status.
+ * @throws {Error} When the API request or response parsing fails.
  */
 export async function getWhatsAppAccountName(
   phoneNumberId: string,

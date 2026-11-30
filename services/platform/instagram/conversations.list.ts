@@ -1,3 +1,8 @@
+/**
+ * @fieldoverview Functions for fetching Instagram conversations from the Graph API.
+ * @module services/platform/instagram/conversations.list
+ */
+
 'use server';
 
 import { logError } from '@/services/error-logging';

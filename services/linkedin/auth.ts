@@ -1,18 +1,35 @@
-
 /**
- * @fileoverview Action to generate the LinkedIn OAuth URL.
+ * @fileoverview LinkedIn OAuth authorization services.
+ *
+ * Generates authorization URLs for connecting LinkedIn member accounts
+ * using OpenID Connect and member publishing permissions.
  */
+
 'use server';
 
 import { generateRandomState } from '@neup/core/helpers/crypto';
 import { logError } from '@/services/error-logging';
 
+/** Base URL for the LinkedIn OAuth authorization endpoint. */
 const LINKEDIN_OAUTH_BASE_URL = 'https://www.linkedin.com/oauth/v2/authorization';
 
 /**
- * Generates the URL to redirect the user to for LinkedIn authentication.
- * @param userId - The ID of the user initiating the request.
- * @returns The full LinkedIn OAuth dialog URL.
+ * Generates a LinkedIn OAuth authorization URL for the specified user.
+ *
+ * Creates a user-associated OAuth state, validates the configured client ID,
+ * and constructs the authorization URL with the required redirect URI and
+ * permission scopes.
+ *
+ * Requested scopes:
+ * - `openid`: Enables OpenID Connect authentication.
+ * - `profile`: Grants access to basic member profile information.
+ * - `w_member_social`: Grants permission to publish on behalf of the member.
+ *
+ * Errors encountered during URL generation are logged and rethrown.
+ *
+ * @param userId - Internal ID of the user initiating the account connection.
+ * @returns A promise resolving to the complete LinkedIn OAuth authorization URL.
+ * @throws {Error} When the client ID is missing or authorization URL generation fails.
  */
 export async function getLinkedInAuthUrl(userId: string): Promise<string> {
   try {

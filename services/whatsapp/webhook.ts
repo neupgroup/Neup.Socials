@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Central webhook processing service for WhatsApp Business
+ * events received from Meta.
+ *
+ * Validates incoming webhook payloads, dispatches supported events to their
+ * respective service handlers, and records event-processing errors through
+ * the centralized error logging service.
+ */
+
 'use server';
 
 import { logError } from '@/services/error-logging';
@@ -7,7 +16,25 @@ import { handleWhatsAppCalls, handleWhatsAppMessages } from '@/services/whatsapp
 /**
  * Processes the incoming webhook payload from WhatsApp.
  * It finds or creates a conversation and adds the message to it.
+ *
+ * Delegates event-specific processing to the corresponding webhook handlers.
+ *
+ * Supported webhook fields:
+ * - messages: Incoming message-related events.
+ * - calls: WhatsApp call-related events.
+ * - account_alerts: WhatsApp Business account alerts.
+ * - account_review_update: Account review status updates.
+ * - account_settings_update: Account settings changes.
+ *
+ * Payloads that do not belong to a WhatsApp Business Account or contain
+ * no entries are skipped. Unrecognized event fields are logged.
+ *
+ * Errors thrown during individual event processing are caught and forwarded
+ * to the centralized error logging service.
+ *
  * @param payload The full webhook payload from Meta.
+ * @returns A promise that resolves after webhook processing completes
+ * or the payload is skipped.
  */
 export async function processWhatsAppWebhook(payload: any) {
     console.log('⚡ [Service] Starting webhook processing...');

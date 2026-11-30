@@ -1,7 +1,10 @@
-
 /**
- * @fileoverview Handles the OAuth callback from LinkedIn.
+ * @fileoverview LinkedIn OAuth callback processing services.
+ *
+ * Handles OAuth state validation, authorization code exchange, member
+ * profile retrieval, access token encryption, and connected account persistence.
  */
+
 'use server';
 
 import { exchangeCodeForToken, getUserProfile } from '@/services/linkedin/api';
@@ -10,10 +13,23 @@ import { dataStore } from '@/services/repositories';
 import { logError } from '@/services/error-logging';
 
 /**
- * Handles the OAuth callback from LinkedIn.
- * @param code - The authorization code provided by LinkedIn.
- * @param state - The state parameter for CSRF validation.
- * @returns An object indicating success or failure.
+ * Processes the OAuth callback received from LinkedIn after authorization.
+ *
+ * Validates the OAuth state and resolves the initiating user's identity,
+ * exchanges the authorization code for an access token, and retrieves
+ * the authenticated LinkedIn member's profile.
+ *
+ * The access token is encrypted before persistence. The connected account
+ * is created or updated using the internal owner ID, platform name, and
+ * LinkedIn member identifier. The account is marked as active and its
+ * last synchronization timestamp is reset.
+ *
+ * Processing errors are logged and returned as unsuccessful results.
+ *
+ * @param code - Authorization code provided by LinkedIn.
+ * @param state - OAuth state parameter used for validation and user identification.
+ * @returns A promise resolving to a success result with a confirmation message
+ * or a failure result containing an error message.
  */
 export async function handleLinkedInCallback(code: string, state: string) {
   let userId = 'anonymous';
@@ -26,7 +42,7 @@ export async function handleLinkedInCallback(code: string, state: string) {
 
     const tokenResponse = await exchangeCodeForToken(code);
     const accessToken = tokenResponse.access_token;
-    
+
     const userProfile = await getUserProfile(accessToken);
     const fullName = userProfile.name;
 
@@ -49,7 +65,7 @@ export async function handleLinkedInCallback(code: string, state: string) {
     return { success: true, message: `LinkedIn account for ${fullName} connected successfully.` };
   } catch (error: any) {
     console.error('Error in LinkedIn callback handler:', error);
-    
+
     await logError({
         process: 'handleLinkedInCallback',
         location: 'LinkedIn Callback Handler',
@@ -60,7 +76,7 @@ export async function handleLinkedInCallback(code: string, state: string) {
             state,
         },
     });
-    
+
     return { success: false, error: error.message || 'An unknown error occurred during the LinkedIn callback.' };
   }
 }
