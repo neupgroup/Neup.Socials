@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Functions for sending Instagram messages via the Graph API.
+ * @module services/platform/instagram/message.send
+ */
+
 'use server';
 
 import { logError } from '@/services/error-logging';

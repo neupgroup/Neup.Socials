@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Functions for fetching Facebook conversations from the Graph API.
+ * @module services/platform/facebook/conversations.list
+ */
+
 'use server';
 
 import { logFacebookApiError, FACEBOOK_GRAPH_API_BASE_URL, getFacebookApi } from './api';
