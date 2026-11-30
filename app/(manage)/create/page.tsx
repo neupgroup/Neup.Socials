@@ -100,10 +100,10 @@ export default function MainLayout({
         <header className="flex h-14 items-center justify-between border-b bg-background/80 backdrop-blur-sm px-6 sticky top-0 z-10">
           <SidebarTrigger className="md:hidden" />
           <div className="flex items-center gap-4 ml-auto">
-            <Button variant="outline">Feedback</Button>
+            <Button type="outlined">Feedback</Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="relative h-8 w-8 rounded-full">
+                <Button type="ghost" variant="tertiary" className="relative h-8 w-8 rounded-full">
                   <Avatar className="h-8 w-8">
                     <AvatarImage src="https://placehold.co/40x40" alt="User Avatar" />
                     <AvatarFallback>TS</AvatarFallback>

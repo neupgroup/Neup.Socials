@@ -377,7 +377,7 @@ export default function CreatePostPageClient() {
       </Card>
 
       <div className="flex justify-between">
-        <Button variant="outline" onClick={handleCancel} disabled={isLoading}>
+        <Button type="outlined" onClick={handleCancel} disabled={isLoading}>
           Cancel
         </Button>
         <Button onClick={handleNext} disabled={isLoading}>

@@ -98,7 +98,7 @@ export function AIContentAssistant() {
             <input {...register('tone')} id="tone" placeholder="e.g., Professional, witty" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" />
           </div>
         </div>
-        <Button type="submit" disabled={isLoading}>
+        <Button htmlType="submit" disabled={isLoading}>
           {isLoading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -117,7 +117,7 @@ export function AIContentAssistant() {
               <Card key={index} className="bg-muted/50">
                 <CardContent className="p-4 flex items-start gap-4">
                   <p className="text-sm flex-1">{variation}</p>
-                  <Button variant="ghost" size="icon" onClick={() => copyToClipboard(variation)}>
+                  <Button type="ghost" variant="tertiary" size="icon" onClick={() => copyToClipboard(variation)}>
                     <Copy className="h-4 w-4" />
                   </Button>
                 </CardContent>

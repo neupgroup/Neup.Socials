@@ -137,7 +137,7 @@ export default function EditSchedulePage() {
                   <PopoverTrigger asChild>
                     <Button
                       id="date"
-                      variant={'outline'}
+                      type="outlined"
                       className={cn('w-full justify-start text-left font-normal', !postDate && 'text-muted-foreground')}
                     >
                       <CalendarIcon className="mr-2 h-4 w-4" />
@@ -162,7 +162,7 @@ export default function EditSchedulePage() {
       </Card>
       
        <div className="flex justify-between">
-         <Button asChild variant="outline" disabled={isSaving}>
+         <Button asChild type="outlined" disabled={isSaving}>
           <Link href={`/feed/edit/${id}/platforms`}>Previous: Select Platforms</Link>
         </Button>
         <Button onClick={handleSchedule} disabled={isSaving}>

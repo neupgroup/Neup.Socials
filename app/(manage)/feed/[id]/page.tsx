@@ -213,7 +213,7 @@ const PostComments = ({ postId, platform, accountId }: { postId: string; platfor
       <div className="flex items-center justify-between">
         <h3 className="text-lg font-semibold">Comments ({comments.length})</h3>
         <Button
-          variant="outline"
+          type="outlined"
           size="sm"
           onClick={() => fetchComments(true)}
           disabled={isLoading}
@@ -279,7 +279,7 @@ const PostComments = ({ postId, platform, accountId }: { postId: string; platfor
               <p className="text-sm whitespace-pre-wrap">{comment.message}</p>
               <div className="flex flex-wrap gap-2">
                 {comment.from?.id ? (
-                  <Button asChild variant="outline" size="sm">
+                  <Button asChild type="outlined" size="sm">
                     <Link
                       href={`/user/${encodeURIComponent(comment.from.id)}?platform=facebook${accountId ? `&accountId=${encodeURIComponent(accountId)}` : ''}`}
                     >
@@ -288,7 +288,7 @@ const PostComments = ({ postId, platform, accountId }: { postId: string; platfor
                   </Button>
                 ) : null}
                 <Button
-                  variant="outline"
+                  type="outlined"
                   size="sm"
                   onClick={() => comment.from?.id && handleMessageUser(comment.id)}
                   disabled={!comment.from?.id || !accountId}
@@ -297,7 +297,7 @@ const PostComments = ({ postId, platform, accountId }: { postId: string; platfor
                   Message User
                 </Button>
                 <Button
-                  variant="ghost"
+                  type="ghost" variant="tertiary"
                   size="sm"
                   onClick={() => setReplyingToId(replyingToId === comment.id ? null : comment.id)}
                 >
@@ -566,7 +566,7 @@ export default function ViewPostPage() {
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-            <Button asChild variant="outline" size="icon" disabled={isProcessing}>
+            <Button asChild type="outlined" size="icon" disabled={isProcessing}>
                 <Link href={post.postCollectionId ? `/feed/collection/${post.postCollectionId}` : '/feed'}>
                     <ArrowLeft />
                 </Link>
@@ -580,10 +580,10 @@ export default function ViewPostPage() {
             </div>
         </div>
         <div className="flex items-center gap-2">
-            <Button asChild variant="outline" disabled={isProcessing}>
+            <Button asChild type="outlined" disabled={isProcessing}>
                 <Link href={`/feed/edit/${post.postCollectionId}`}><Edit className="mr-2 h-4 w-4"/> Edit Collection</Link>
             </Button>
-             <Button variant="destructive" onClick={handleDelete} disabled={isProcessing}>
+             <Button variant="danger" onClick={handleDelete} disabled={isProcessing}>
                 {isProcessing ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Trash2 className="mr-2 h-4 w-4"/>}
                 Delete
             </Button>

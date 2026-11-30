@@ -119,7 +119,7 @@ export default function HashtagListsPage() {
                   <CardDescription>{list.tags.length} tags</CardDescription>
                 </div>
                 <Button
-                  variant="ghost"
+                  type="ghost" variant="tertiary"
                   size="icon"
                   onClick={() => handleDeleteList(list.id)}
                   aria-label={`Delete ${list.name}`}
@@ -145,7 +145,7 @@ export default function HashtagListsPage() {
                       }
                     }}
                   />
-                  <Button variant="outline" onClick={() => handleAddTag(list.id)}>
+                  <Button type="outlined" onClick={() => handleAddTag(list.id)}>
                     Add tag
                   </Button>
                 </div>

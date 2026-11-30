@@ -81,7 +81,7 @@ export default function PostStatusPage() {
   return (
     <div className="max-w-3xl mx-auto space-y-6">
        <div className="flex items-center gap-4">
-        <Button asChild variant="outline" size="icon">
+        <Button asChild type="outlined" size="icon">
           <Link href="/feed">
             <ArrowLeft />
           </Link>
@@ -146,7 +146,7 @@ export default function PostStatusPage() {
                         <Button asChild>
                             <Link href={`/feed/edit/${id}`}>Edit Post</Link>
                         </Button>
-                        <Button asChild variant="outline">
+                        <Button asChild type="outlined">
                             <Link href={`/feed/view/${id}`}>View Details</Link>
                         </Button>
                     </div>
@@ -169,7 +169,7 @@ export default function PostStatusPage() {
                         <Button asChild>
                             <Link href={`/feed/edit/${id}/platforms`}>Continue Editing</Link>
                         </Button>
-                         <Button asChild variant="outline">
+                         <Button asChild type="outlined">
                             <Link href={`/feed/view/${id}`}>View Details</Link>
                         </Button>
                     </div>

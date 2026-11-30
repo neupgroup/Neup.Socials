@@ -145,16 +145,19 @@ export default function EditPlatformsPage() {
           ) : (
             <div className="text-center p-8 border-dashed border-2 rounded-lg">
                 <p className="text-muted-foreground">You haven't connected any accounts yet.</p>
-                <Button asChild variant="link">
-                    <Link href="/accounts/add">Connect an Account</Link>
-                </Button>
+                <Link
+                  href="/accounts/add"
+                  className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  Connect an Account
+                </Link>
             </div>
           )}
         </CardContent>
       </Card>
       
       <div className="flex justify-between">
-         <Button asChild variant="outline" disabled={isSaving}>
+         <Button asChild type="outlined" disabled={isSaving}>
           <Link href={`/feed/edit/${id}`}>Previous: Edit Content</Link>
         </Button>
         <Button onClick={handleNext} disabled={isSaving || connectedAccounts.length === 0}>

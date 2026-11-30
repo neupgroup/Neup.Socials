@@ -74,7 +74,7 @@ export default function SelectPlatformsPage() {
       </Card>
       
       <div className="flex justify-between">
-         <Button asChild variant="outline">
+         <Button asChild type="outlined">
           <Link href="/create">Previous: Edit Content</Link>
         </Button>
         <Button asChild>

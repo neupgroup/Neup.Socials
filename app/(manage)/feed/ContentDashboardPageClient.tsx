@@ -429,7 +429,7 @@ React.useEffect(() => {
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
-                          variant="ghost"
+                          type="ghost" variant="tertiary"
                           size="icon"
                           className="h-8 w-8 flex-shrink-0"
                           onClick={(e) => e.stopPropagation()}

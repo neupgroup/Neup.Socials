@@ -105,7 +105,7 @@ export default function SchedulePage() {
                     <PopoverTrigger asChild>
                       <Button
                         id="date"
-                        variant={'outline'}
+                        type="outlined"
                         className={cn(
                           'w-full justify-start text-left font-normal',
                           !postDate && 'text-muted-foreground'
@@ -128,7 +128,7 @@ export default function SchedulePage() {
               </div>
 
               <div className="flex justify-end gap-2">
-                <Button variant="outline">Save as Draft</Button>
+                <Button type="outlined">Save as Draft</Button>
                 <Button>Schedule Post</Button>
               </div>
 
@@ -147,10 +147,10 @@ export default function SchedulePage() {
             <div className="flex items-center justify-between">
               <CardTitle>{format(currentDate, 'MMMM yyyy')}</CardTitle>
               <div className="flex gap-2">
-                <Button variant="outline" size="icon" onClick={previousMonth}>
+                <Button type="outlined" size="icon" onClick={previousMonth}>
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
-                <Button variant="outline" size="icon" onClick={nextMonth}>
+                <Button type="outlined" size="icon" onClick={nextMonth}>
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>

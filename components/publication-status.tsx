@@ -188,7 +188,7 @@ export const PublicationStatus: React.FC<PublicationStatusProps> = ({ accountIds
                  )}
 
                  <div className="flex items-center gap-2">
-                    <Button size="sm" variant="ghost" disabled={!postUrl || isDeleted || isMissing} asChild>
+                    <Button size="sm" type="ghost" variant="tertiary" disabled={!postUrl || isDeleted || isMissing} asChild>
                        {postUrl ? (
                          <a href={postUrl} target="_blank" rel="noopener noreferrer">
                            <ExternalLink className="mr-2 h-4 w-4" /> View Post
@@ -199,12 +199,12 @@ export const PublicationStatus: React.FC<PublicationStatusProps> = ({ accountIds
                          </span>
                        )}
                     </Button>
-                    <Button size="sm" variant="ghost" asChild>
+                    <Button size="sm" type="ghost" variant="tertiary" asChild>
                         <Link href={`/feed/edit/${postCollectionId}`}><Edit className="h-4 w-4"/></Link>
                     </Button>
                     <Button
                       size="sm"
-                      variant="ghost"
+                      type="ghost" variant="tertiary"
                       className="text-destructive hover:text-destructive"
                       disabled={!individualPost || account.platform?.toLowerCase() !== 'instagram' || isDeleted || deletingPostId === individualPost?.id}
                       onClick={() => individualPost && handleDeleteInstagramPost(individualPost)}

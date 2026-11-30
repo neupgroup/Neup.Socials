@@ -248,12 +248,12 @@ export function InstagramPostModeration({ postId }: InstagramPostModerationProps
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={fetchComments} disabled={isLoading}>
+          <Button type="outlined" size="sm" onClick={fetchComments} disabled={isLoading}>
             <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
           <Button
-            variant="outline"
+            type="outlined"
             size="sm"
             onClick={() => handleToggleComments(true)}
             disabled={isTogglingComments}
@@ -264,7 +264,7 @@ export function InstagramPostModeration({ postId }: InstagramPostModerationProps
             Enable Comments
           </Button>
           <Button
-            variant="outline"
+            type="outlined"
             size="sm"
             onClick={() => handleToggleComments(false)}
             disabled={isTogglingComments}
@@ -314,7 +314,7 @@ export function InstagramPostModeration({ postId }: InstagramPostModerationProps
 
                 <div className="flex flex-wrap gap-2">
                   <Button
-                    variant="ghost"
+                    type="ghost" variant="tertiary"
                     size="sm"
                     onClick={() => {
                       setReplyingToId((current) => (current === comment.id ? null : comment.id));
@@ -327,7 +327,7 @@ export function InstagramPostModeration({ postId }: InstagramPostModerationProps
                   </Button>
 
                   <Button
-                    variant="ghost"
+                    type="ghost" variant="tertiary"
                     size="sm"
                     onClick={() => {
                       setMessagingCommentId((current) => (current === comment.id ? null : comment.id));
@@ -340,7 +340,7 @@ export function InstagramPostModeration({ postId }: InstagramPostModerationProps
                   </Button>
 
                   <Button
-                    variant="outline"
+                    type="outlined"
                     size="sm"
                     onClick={() => handleHideToggle(comment.id, !comment.hidden)}
                     disabled={isBusy}
@@ -354,7 +354,7 @@ export function InstagramPostModeration({ postId }: InstagramPostModerationProps
                   </Button>
 
                   <Button
-                    variant="outline"
+                    type="outlined"
                     size="sm"
                     onClick={() => void handleToggleReplies(comment.id)}
                     disabled={isReplyLoading}
@@ -368,7 +368,7 @@ export function InstagramPostModeration({ postId }: InstagramPostModerationProps
                   </Button>
 
                   <Button
-                    variant="destructive"
+                    variant="danger"
                     size="sm"
                     onClick={() => void handleDelete(comment.id)}
                     disabled={isBusy}

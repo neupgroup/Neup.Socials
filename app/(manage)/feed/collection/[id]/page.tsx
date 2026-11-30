@@ -166,7 +166,7 @@ export default function ViewContentCollectionPage() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div className="flex items-center gap-4">
-        <Button asChild variant="outline" size="icon" disabled={isProcessing}>
+        <Button asChild type="outlined" size="icon" disabled={isProcessing}>
           <Link href="/feed">
             <ArrowLeft />
           </Link>
@@ -230,7 +230,7 @@ export default function ViewContentCollectionPage() {
                         <Link href={`/feed/edit/${id}`}><Edit className="mr-2 h-4 w-4"/> Edit Collection</Link>
                     </Button>
                     {postCollection.status === 'Scheduled' && (
-                        <Button variant="outline" onClick={handleCancelSchedule} disabled={isProcessing}>
+                        <Button type="outlined" onClick={handleCancelSchedule} disabled={isProcessing}>
                             {isProcessing ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}
                             Cancel Schedule
                         </Button>
@@ -241,7 +241,7 @@ export default function ViewContentCollectionPage() {
                     {isProcessing ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Repeat className="mr-2 h-4 w-4"/>}
                     Repost
                 </Button>
-                <Button variant="destructive" onClick={handleDelete} disabled={isProcessing}>
+                <Button variant="danger" onClick={handleDelete} disabled={isProcessing}>
                     {isProcessing ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Trash className="mr-2 h-4 w-4"/>}
                      Delete Collection
                 </Button>
