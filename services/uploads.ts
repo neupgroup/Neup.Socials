@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Provides server-side services for managing file uploads.
+ * 
+ * This module defines functions for listing, counting, retrieving, creating, updating, and deleting upload records.
+ * It serves as a centralized interface for upload-related operations in the application.
+ * 
+ * @module services/uploads
+ */
+
 'use server';
 
 import { dataStore } from '@/services/repositories';

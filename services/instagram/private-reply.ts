@@ -4,6 +4,8 @@
  *
  * Handles message validation, authenticated API requests, response
  * parsing, and recipient and message identifier extraction.
+ * 
+ * @module services/instagram/private-reply
  */
 
 /** Base URL and API version used for Instagram private reply requests. */

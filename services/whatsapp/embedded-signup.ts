@@ -2,6 +2,8 @@
  * @fileoverview Provides server-side actions for managing WhatsApp Embedded
  * Signup, exchanging authorization codes, managing pre-verified phone numbers,
  * requesting verification codes, and recording signup errors.
+ * 
+ * @module services/whatsapp/embedded-signup
  */
 
 'use server';

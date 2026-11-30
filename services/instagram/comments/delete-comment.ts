@@ -1,6 +1,8 @@
 /**
  * @fileoverview Provides functionality for deleting Instagram comments
  * through the Instagram Graph API.
+ * 
+ * @module services/instagram/comments/delete-comment
  */
 
 import { instagramRequest, type InstagramSuccessResponse } from './shared';

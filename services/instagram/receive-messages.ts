@@ -7,6 +7,8 @@
  *
  * Handles webhook payload normalization, connected account resolution,
  * duplicate message detection, conversation creation, and message persistence.
+ * 
+ * @module services/instagram/receive-messages
  */
 
 'use server';

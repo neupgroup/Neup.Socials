@@ -1,6 +1,8 @@
 /**
  * @fileoverview Provides functionality for retrieving replies associated
  * with Instagram comments through the Instagram Graph API.
+ * 
+ * @module services/instagram/comments/get-comment-replies
  */
 
 import {

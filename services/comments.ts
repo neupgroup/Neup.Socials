@@ -1,3 +1,13 @@
+/**
+ * @fileoverview Provides server-side services for managing commentors, comments, and post-comment relationships across multiple platforms.
+ * 
+ * This module defines functions for finding, creating, and listing commentors and comments,
+ * as well as managing the relationships between posts and their associated comments.
+ * It serves as a centralized interface for comment-related operations in the application.
+ * 
+ * @module services/comments
+ */
+
 'use server';
 
 import { dataStore } from '@/services/repositories';

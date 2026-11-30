@@ -4,6 +4,8 @@
  *
  * Handles message text validation, recipient configuration, optional
  * reply references, and authenticated Instagram Graph API requests.
+ * 
+ * @module services/instagram/send-reply
  */
 
 'use server';

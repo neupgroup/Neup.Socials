@@ -4,6 +4,8 @@
  *
  * Provides centralized API configuration, URL construction, authentication,
  * response parsing, pagination types, and API error handling.
+ * 
+ * @module services/instagram/comments/shared
  */
 
 /**

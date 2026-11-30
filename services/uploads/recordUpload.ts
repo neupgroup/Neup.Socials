@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Server action for recording uploaded files in the data store.
+ * 
+ * This action persists metadata about uploaded files, including file name, size, type, uploader, and associated content.
+ * It stamps the record with the current timestamp and handles errors by logging them and returning a user-safe error message.
+ * 
+ * @module services/uploads/recordUpload
+ */
+
 'use server';
 
 import { dataStore } from '@/services/repositories';

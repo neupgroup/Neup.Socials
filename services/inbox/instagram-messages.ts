@@ -1,7 +1,7 @@
 /**
  * @module services/inbox/instagram-messages
  *
- * Handles Instagram messaging webhook events, including incoming messages,
+ * @fileoverview Handles Instagram messaging webhook events, including incoming messages,
  * message edits, and read receipts.
  *
  * Persists messaging events as individual database records while retaining

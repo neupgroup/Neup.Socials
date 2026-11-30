@@ -4,6 +4,8 @@
  *
  * Uses the Instagram Graph API messaging endpoint and the shared
  * authenticated API request utility.
+ * 
+ * @module services/instagram/send-react
  */
 
 'use server';

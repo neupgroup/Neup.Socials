@@ -1,6 +1,8 @@
 /**
  * @fileoverview Provides Instagram comment moderation functionality,
  * including hiding and unhiding comments through the Instagram Graph API.
+ * 
+ * @module services/instagram/comments/hide-comment
  */
 
 import { instagramRequest, type InstagramSuccessResponse } from './shared';

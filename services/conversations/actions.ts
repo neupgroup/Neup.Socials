@@ -3,6 +3,11 @@
  * line 359, 447
  */
 
+/**
+ * @fileoverview This file contains server actions for managing conversations and their messages.
+ * @module services/conversations/actions
+ */
+
 'use server';
 
 import { countConversations, getConversation, listConversations, type ConversationFilter } from '@/services/conversations';

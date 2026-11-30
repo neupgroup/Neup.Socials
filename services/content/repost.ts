@@ -1,3 +1,7 @@
+/**
+ * @fileoverview This file contains a server action for duplicating an existing post collection.
+ * @module services/content/repost
+ */
 
 'use server';
 

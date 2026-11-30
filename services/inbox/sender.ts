@@ -3,7 +3,7 @@
 /**
  * @module services/inbox/sender
  *
- * Provides a unified server-side interface for sending outgoing messages
+ * @fileoverview Provides a unified server-side interface for sending outgoing messages
  * through supported social media platforms.
  *
  * Resolves connected accounts, decrypts platform credentials, delegates

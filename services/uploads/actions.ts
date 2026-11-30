@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Server actions for managing uploads, including listing, fetching, and updating upload records.
+ * 
+ * Each action handles data serialization, date formatting, and optional text search filtering.
+ * The actions are designed to be used in server-side contexts, such as API routes or server components.
+ * 
+ * @module services/uploads/actions
+ */
+
 'use server';
 
 import { buildTextSearchWhere } from '@/services/searches/text-search';

@@ -1,3 +1,12 @@
+/**
+ * @fileoverview This file contains a utility for building database search filters from user-entered text queries.
+ * 
+ * The utility parses the input text for search operators (AND, OR, NOT) and constructs a Prisma-style `where` object that can be used to filter records in the database.
+ * It supports searching across multiple fields and handles case-insensitive matching.
+ * 
+ * @module services/searches/text-search
+ */
+
 import { Prisma } from '@/prisma/client';
 
 import { parseSearchQuery, type SearchNode } from '@neup/core/search/query';

@@ -1,3 +1,8 @@
+/**
+ * @fileoverview This file contains a server action for retrieving a connected account by its internal or platform-specific ID.
+ * @module services/inbox/account-data
+ */
+
 'use server';
 
 import { prisma } from '@neup/core/database/prisma';

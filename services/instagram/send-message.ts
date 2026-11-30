@@ -5,6 +5,8 @@
  * Handles connected account resolution, access token decryption,
  * recipient identification, optional message reply references,
  * and local outgoing message persistence.
+ * 
+ * @module services/instagram/send-message
  */
 
 'use server';

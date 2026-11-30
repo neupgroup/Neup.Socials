@@ -8,6 +8,8 @@
  *
  * Handles media URL normalization, MIME type detection, API request
  * serialization, response parsing, and publishing diagnostics.
+ * 
+ * @module services/instagram/post-content
  */
 
 'use server';

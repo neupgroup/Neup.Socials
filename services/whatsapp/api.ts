@@ -3,6 +3,8 @@
  *
  * Provides a unified entry point for retrieving WhatsApp Business account
  * information and sending WhatsApp messages.
+ * 
+ * @module services/whatsapp/api
  */
 
 'use server';

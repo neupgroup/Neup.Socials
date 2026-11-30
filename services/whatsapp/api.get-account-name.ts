@@ -1,6 +1,8 @@
 /**
  * @fileoverview Provides functionality for retrieving WhatsApp Business
  * phone number display names and verification statuses through the Meta Graph API.
+ * 
+ * @module services/whatsapp/api.get-account-name
  */
 
 'use server';

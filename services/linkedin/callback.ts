@@ -3,6 +3,8 @@
  *
  * Handles OAuth state validation, authorization code exchange, member
  * profile retrieval, access token encryption, and connected account persistence.
+ * 
+ * @module services/linkedin/callback
  */
 
 'use server';

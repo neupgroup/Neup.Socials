@@ -5,6 +5,8 @@
  * Extracts common event information, prevents duplicate message processing,
  * resolves connected WhatsApp accounts, manages conversations, and persists
  * incoming messages and call events through the data repository.
+ * 
+ * @module services/whatsapp/webhook.get-messages
  */
 
 'use server';

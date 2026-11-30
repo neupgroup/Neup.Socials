@@ -1,6 +1,8 @@
 /**
  * @fileoverview Core Instagram Graph API utilities for authenticated requests,
  * conversation retrieval, OAuth token exchange, and user profile retrieval.
+ * 
+ *@module services/instagram/api
  */
 
 'use server';

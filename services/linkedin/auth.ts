@@ -3,6 +3,8 @@
  *
  * Generates authorization URLs for connecting LinkedIn member accounts
  * using OpenID Connect and member publishing permissions.
+ * 
+ * @module services/linkedin/auth
  */
 
 'use server';

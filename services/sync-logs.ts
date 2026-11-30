@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Provides server-side services for managing sync logs and sync log entries across multiple platforms.
+ * 
+ * This module defines functions for listing and creating sync logs and sync log entries.
+ * It serves as a centralized interface for sync log-related operations in the application.
+ * 
+ * @module services/sync-logs
+ */
+
 'use server';
 
 import { dataStore } from '@/services/repositories';
