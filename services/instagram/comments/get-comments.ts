@@ -1,6 +1,8 @@
 /**
  * @fileoverview Provides functionality for retrieving comments associated
  * with Instagram media, including field selection and cursor-based pagination.
+ * 
+ * @module services/instagram/comments/get-comments
  */
 
 import { instagramRequest, type InstagramCommentsResponse } from './shared';

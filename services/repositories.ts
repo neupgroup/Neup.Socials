@@ -1,3 +1,13 @@
+/**
+ * @fileoverview Provides server-side services for accessing and manipulating data through Prisma-backed repositories.
+ * 
+ * This module defines a `dataStore` object that serves as a centralized interface for repository operations.
+ * It provides methods for listing, counting, retrieving, creating, updating, and deleting records across various data models.
+ * The repositories are implemented using Prisma model delegates, and unsupported operations are logged and throw errors.
+ * 
+ * @module services/repositories
+ */
+
 /*
 ::neup.documentation::services-repositories
 ::title Prisma-backed service repositories

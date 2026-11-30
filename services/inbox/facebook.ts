@@ -1,3 +1,8 @@
+/**
+ * @fieldoverview This file contains server actions for processing incoming Facebook Page webhook events, including Messenger messages and feed comments.
+ * @module services/inbox/facebook
+ */
+
 'use server';
 
 /**

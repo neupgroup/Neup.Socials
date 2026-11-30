@@ -1,7 +1,7 @@
 /**
  * @module services/inbox/instagram
  *
- * Provides the primary entry point for incoming Instagram webhook events.
+ * @fileoverview Provides the primary entry point for incoming Instagram webhook events.
  *
  * Handles Instagram media comments and delegates Live comment and messaging
  * events to their respective processing services.

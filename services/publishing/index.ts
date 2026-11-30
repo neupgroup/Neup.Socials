@@ -4,6 +4,8 @@
  *
  * Handles account authentication, platform-specific publishing, publication
  * records, collection status updates, and error logging.
+ * 
+ * @module services/publishing
  */
 
 'use server';

@@ -3,6 +3,8 @@
  *
  * Handles OAuth token exchange, user profile retrieval, media uploads,
  * post publishing, and feed retrieval through LinkedIn API endpoints.
+ * 
+ * @module services/linkedin/api
  */
 
 'use server';

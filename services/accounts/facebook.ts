@@ -1,3 +1,8 @@
+/**
+ * @fileoverview This file contains functions for managing Facebook accounts in the data store.
+ * @module services/accounts/facebook
+ */
+
 'use server';
 
 import { dataStore } from '@/services/repositories';

@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Provides server-side services for managing messages across multiple platforms.
+ * 
+ * This module defines functions for listing, finding, and creating messages.
+ * It serves as a centralized interface for message-related operations in the application.
+ * 
+ * @module services/messages
+ */
+
 'use server';
 
 import { prisma } from '@neup/core/database/prisma';

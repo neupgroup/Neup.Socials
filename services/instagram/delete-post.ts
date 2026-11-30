@@ -4,6 +4,8 @@
  *
  * Resolves locally stored posts and connected account credentials before
  * performing authenticated operations through the Instagram Graph API.
+ * 
+ * @module services/instagram/delete-post
  */
 
 'use server';

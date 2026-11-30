@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Provides server-side services for managing spaces and their associated platform assets.
+ * 
+ * This module defines functions for listing spaces, creating spaces, updating space assets,
+ * and listing assignable accounts. It serves as a centralized interface for space-related operations in the application.
+ * 
+ * @module services/space
+ */
+
 'use server';
 
 import { dataStore } from '@/services/repositories';

@@ -1,3 +1,8 @@
+/**
+ * @fileoverview This file contains functions for managing Twitter accounts in the data store.
+ * @module services/accounts/twitter
+ */
+
 'use server';
 
 import { dataStore } from '@/services/repositories';

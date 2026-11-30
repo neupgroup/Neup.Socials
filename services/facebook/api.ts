@@ -8,6 +8,8 @@
  * @see https://developers.facebook.com/docs/graph-api/
  * @see https://developers.facebook.com/docs/messages
  * @see https://developers.facebook.com/docs/pages-api
+ * 
+ * @module services/facebook/api
  */
 'use server';
 import * as mime from 'mime-types';

@@ -1,6 +1,8 @@
 
 /**
  * @fileoverview Handles the OAuth callback from Instagram business login.
+ * 
+ * @module services/instagram/callback
  */
 'use server';
 

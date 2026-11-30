@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Provides server-side services for managing posts and post collections across multiple platforms.
+ * 
+ * This module defines functions for listing, counting, retrieving, creating, updating, and deleting posts and post collections.
+ * It serves as a centralized interface for post-related operations in the application.
+ * 
+ * @module services/posts
+ */
+
 'use server';
 
 import { dataStore } from '@/services/repositories';

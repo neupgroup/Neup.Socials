@@ -4,6 +4,8 @@
  *
  * The current handlers log incoming event payloads without performing
  * additional processing or database operations.
+ * 
+ * @module services/whatsapp/webhook.account-update
  */
 
 'use server';

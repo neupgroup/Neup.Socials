@@ -24,6 +24,8 @@
  * @see https://developers.facebook.com/docs/facebook-login/access-tokens
  * @see https://developers.facebook.com/docs/messages
  * @see https://developers.facebook.com/docs/pages-api/webhooks-for-pages
+ * 
+ * @module services/facebook/callback
  */
 'use server';
 

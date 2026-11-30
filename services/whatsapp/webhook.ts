@@ -5,6 +5,8 @@
  * Validates incoming webhook payloads, dispatches supported events to their
  * respective service handlers, and records event-processing errors through
  * the centralized error logging service.
+ * 
+ * @module services/whatsapp/webhook
  */
 
 'use server';

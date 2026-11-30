@@ -4,6 +4,8 @@
  *
  * Handles local post resolution, connected account authentication,
  * response normalization, and centralized error logging.
+ * 
+ * @module services/instagram/comments
  */
 
 'use server';

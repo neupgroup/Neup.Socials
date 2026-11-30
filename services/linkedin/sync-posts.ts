@@ -4,6 +4,8 @@
  * Retrieves posts from connected LinkedIn member accounts, identifies
  * previously synchronized posts, persists new posts through the repository
  * layer, and records synchronization results.
+ * 
+ * @module services/linkedin/sync-posts
  */
 
 'use server';

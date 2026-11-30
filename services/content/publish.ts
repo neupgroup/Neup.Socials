@@ -1,3 +1,8 @@
+/**
+ * @fileoverview This file contains a server action for publishing a post collection.
+ * @module services/content/publish
+ */
+
 'use server';
 
 import { publishContent } from '../../services/publishing';

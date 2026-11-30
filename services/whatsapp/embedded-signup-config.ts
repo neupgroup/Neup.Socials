@@ -1,6 +1,8 @@
 /**
  * @fileoverview Provides server-side configuration access for the
  * WhatsApp Embedded Signup integration.
+ * 
+ * @module services/whatsapp/embedded-signup-config
  */
 
 'use server';

@@ -1,7 +1,8 @@
 /**
+ * 
  * @module services/inbox/instagram-live-comments
  *
- * Handles Instagram Live comment webhook events and persists comment
+ * @fileoverview Handles Instagram Live comment webhook events and persists comment
  * content, commenter information, media references, and raw event payloads.
  */
 

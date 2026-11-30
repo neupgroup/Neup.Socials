@@ -1,6 +1,8 @@
 
 /**
  * @fileoverview Action to generate the Instagram business login URL.
+ * 
+ * @module services/instagram/auth
  */
 'use server';
 

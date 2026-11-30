@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Server actions for managing posts and post collections, including listing, fetching, creating, updating, and deleting posts and collections.
+ * 
+ * Each action handles data serialization, date formatting, and related account information retrieval.
+ * The actions are designed to be used in server-side contexts, such as API routes or server components.
+ * 
+ * @module services/posts/actions
+ */
+
 'use server';
 
 import { buildTextSearchWhere } from '@/services/searches/text-search';

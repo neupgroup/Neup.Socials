@@ -1,7 +1,7 @@
 /**
  * @module services/inbox/instagram-message-reactions
  *
- * Handles Instagram message reaction webhook events and maintains
+ * @fileoverview Handles Instagram message reaction webhook events and maintains
  * aggregated reaction counts associated with platform message identifiers.
  */
 

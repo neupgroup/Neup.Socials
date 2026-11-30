@@ -1,6 +1,8 @@
 /**
  * @fileoverview Provides functionality for publishing replies to Instagram
  * comments through the Instagram Graph API.
+ * 
+ * @module services/instagram/comments/reply-comment
  */
 
 import { instagramRequest, type InstagramReplyCommentResponse } from './shared';

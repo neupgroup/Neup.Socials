@@ -4,6 +4,8 @@
  *
  * Handles post validation, connected account authentication,
  * media information retrieval, and error logging.
+ * 
+ * @module services/instagram/media
  */
 
 'use server';

@@ -11,6 +11,8 @@
  * @see https://developers.facebook.com/docs/facebook-login
  * @see https://developers.facebook.com/docs/messages
  * @see https://developers.facebook.com/docs/pages-api
+ * 
+ * @module services/facebook/auth
  */
 'use server';
 

@@ -1,6 +1,8 @@
 /**
  * @fileoverview Provides functionality for enabling and disabling comments
  * on Instagram media through the Instagram Graph API.
+ * 
+ * @module services/instagram/comments/disable-enable-comment
  */
 
 import { instagramRequest, type InstagramSuccessResponse } from './shared';

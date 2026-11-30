@@ -1,6 +1,8 @@
 /**
  * @fileoverview Provides functionality for sending WhatsApp text messages
  * through the Meta Graph API and handling messaging API responses.
+ * 
+ * @module services/whatsapp/api.send-message
  */
 
 'use server';
