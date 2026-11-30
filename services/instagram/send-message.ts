@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Provides server-side functionality for sending Instagram
+ * messages from the application's unified inbox.
+ *
+ * Handles connected account resolution, access token decryption,
+ * recipient identification, optional message reply references,
+ * and local outgoing message persistence.
+ */
+
 'use server';
 
 import { getConversation } from '@/services/conversations';
@@ -6,6 +15,53 @@ import { decrypt } from '@neup/core/helpers/crypto';
 import { getInboxAccount } from '@/services/inbox/account-data';
 import { sendInstagramReply } from './send-reply';
 
+/**
+ * Sends an Instagram message from the application's inbox and records
+ * the outgoing message in the local messaging system.
+ *
+ * Resolves the connected account using the supplied channel identifier
+ * and decrypts its Instagram access token.
+ *
+ * If a conversation is provided and its platform metadata contains
+ * a recipient identifier, that identifier takes precedence over the
+ * supplied recipient identifier.
+ *
+ * Delegates message delivery to the Instagram messaging service
+ * and records the outgoing message after the API request completes.
+ *
+ * @param options - Configuration options for sending the Instagram message.
+ * @param options.channelId - The connected account or channel identifier
+ * used to resolve the Instagram account.
+ * @param options.recipientId - The platform-specific identifier of the
+ * intended message recipient.
+ * @param options.message - The text content of the outgoing message.
+ * @param options.conversationId - Optional identifier of the existing
+ * local conversation associated with the message.
+ * @param options.replyToMessageId - Optional platform-specific identifier
+ * of the Instagram message being replied to.
+ * @returns A promise resolving to the Instagram API response containing
+ * the recipient identifier and sent message identifier.
+ * @throws {Error} If connected account credentials are missing,
+ * access token decryption fails, message delivery fails, or local
+ * message persistence fails.
+ *
+ * @remarks
+ * When an existing conversation does not provide a contact name,
+ * a fallback name is generated using the last six characters
+ * of the resolved recipient identifier.
+ *
+ * The outgoing message is recorded locally only after the Instagram
+ * API request completes successfully.
+ *
+ * If local message persistence fails after successful API delivery,
+ * the function may reject even though the message has already
+ * been sent to Instagram.
+ *
+ * @see getInboxAccount
+ * @see getConversation
+ * @see sendInstagramReply
+ * @see recordOutgoingMessageAction
+ */
 export async function sendInstagramMessageFromInbox({ channelId, recipientId, message, conversationId, replyToMessageId }: {
   channelId: string; recipientId: string; message: string; conversationId?: string; replyToMessageId?: string;
 }) {
