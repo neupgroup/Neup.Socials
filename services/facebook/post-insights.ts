@@ -1,5 +1,6 @@
 /**
  * @fileoverview Server action for fetching Facebook Post insights.
+ * @module services/facebook/post-insights
  */
 'use server';
 

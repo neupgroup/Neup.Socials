@@ -1,3 +1,8 @@
+/**
+ * @fileoverview This file contains a server action for generating AI-written variations of a post.
+ * @module services/ai/generatePostVariations
+ */
+
 'use server';
 
 /**

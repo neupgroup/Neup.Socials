@@ -2,6 +2,7 @@
 
 /**
  * @fileoverview Application error logging adapter backed by Logica's logger object.
+ * @module services/error-logging
  */
 
 import { logger } from '@neup/logica/logger';

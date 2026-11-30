@@ -1,3 +1,13 @@
+/**
+ * @fileoverview Provides server-side services for managing conversations, including listing, counting, retrieving, creating, and updating conversations across multiple platforms.
+ * 
+ * This module defines functions for filtering conversations by platform and inbox status,
+ * as well as managing the relationships between contacts, channels, and their associated conversations.
+ * It serves as a centralized interface for conversation-related operations in the application.
+ * 
+ * @module services/conversations
+ */
+
 'use server';
 
 import { prisma } from '@neup/core/database/prisma';

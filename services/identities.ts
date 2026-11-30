@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Provides server-side services for managing user identities across multiple platforms.
+ * 
+ * This module defines functions for creating, updating, and finding unified and platform-specific identities.
+ * It serves as a centralized interface for identity-related operations in the application.
+ * 
+ * @module services/identities
+ */
+
 'use server';
 
 import { dataStore } from '@/services/repositories';

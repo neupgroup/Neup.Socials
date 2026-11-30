@@ -1,5 +1,16 @@
+/**
+ * @module services/inbox/instagram-message-reactions
+ *
+ * @fileoverview Handles Instagram message reaction webhook events and maintains
+ * aggregated reaction counts associated with platform message identifiers.
+ */
+
 import { prisma } from '@neup/core/database/prisma';
 
+/**
+ * Represents an Instagram message reaction event, including participant
+ * identifiers, timestamps, and reaction details.
+ */
 type InstagramReactionPayload = {
   sender?: {
     id?: string;
@@ -16,13 +27,27 @@ type InstagramReactionPayload = {
   };
 };
 
+/**
+ * Represents an Instagram webhook change containing a message reaction event.
+ */
 type InstagramReactionChange = {
   field?: string;
   value?: InstagramReactionPayload;
 };
 
+/**
+ * Maps normalized reaction identifiers to their aggregated occurrence counts.
+ */
 type ReactionSummary = Record<string, number>;
 
+/**
+ * Extracts Instagram message reaction changes from an incoming webhook payload.
+ *
+ * Supports complete Meta webhook envelopes and individual field/value payloads.
+ *
+ * @param payload - The incoming Instagram webhook payload.
+ * @returns An array of changes matching the 'message_reactions' field.
+ */
 function getMessageReactionChanges(payload: any): InstagramReactionChange[] {
   if (!payload || typeof payload !== 'object') {
     return [];
@@ -41,6 +66,15 @@ function getMessageReactionChanges(payload: any): InstagramReactionChange[] {
   });
 }
 
+/**
+ * Resolves a normalized identifier for an Instagram message reaction.
+ *
+ * Prioritizes the lowercase named reaction, falls back to the reaction
+ * emoji, and uses 'unknown' when neither value is available.
+ *
+ * @param payload - The Instagram message reaction event data.
+ * @returns The normalized reaction identifier.
+ */
 function normalizeReactionKey(payload: InstagramReactionPayload): string {
   const namedReaction = String(payload?.reaction?.reaction ?? '').trim().toLowerCase();
   if (namedReaction) {
@@ -55,6 +89,15 @@ function normalizeReactionKey(payload: InstagramReactionPayload): string {
   return 'unknown';
 }
 
+/**
+ * Converts an unknown value into a normalized reaction summary.
+ *
+ * Accepts non-array objects, converts their values into numeric counts,
+ * and retains finite positive values after rounding them down to integers.
+ *
+ * @param value - The raw reaction summary retrieved from the database.
+ * @returns A normalized reaction summary or an empty object for invalid input.
+ */
 function toReactionSummary(value: unknown): ReactionSummary {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return {};
@@ -72,6 +115,20 @@ function toReactionSummary(value: unknown): ReactionSummary {
   return summary;
 }
 
+/**
+ * Applies an Instagram message reaction event to the stored reaction aggregate.
+ *
+ * Retrieves the latest message record associated with the platform message ID.
+ * An 'unreact' action decreases the reaction count without allowing negative
+ * values, while other actions increase the count.
+ *
+ * Removes reaction entries when their count reaches zero through removal.
+ * Creates a placeholder message record when no matching message exists.
+ *
+ * @param payload - The Instagram message reaction event data.
+ * @returns A promise that resolves when the reaction is persisted or skipped.
+ * @throws If a database query or persistence operation fails.
+ */
 async function applyReactionAggregate(payload: InstagramReactionPayload) {
   const messageMid = String(payload?.reaction?.mid ?? '').trim();
   if (!messageMid) {
@@ -134,6 +191,16 @@ async function applyReactionAggregate(payload: InstagramReactionPayload) {
   `;
 }
 
+/**
+ * Processes incoming Instagram message reaction webhook events.
+ *
+ * Extracts supported reaction changes and sequentially applies each
+ * available reaction payload to its corresponding message aggregate.
+ *
+ * @param payload - The incoming Instagram webhook payload.
+ * @returns A promise that resolves when all reaction changes are processed.
+ * @throws If a reaction aggregation operation fails.
+ */
 export async function processInstagramMessageReactionsWebhook(payload: any) {
   const reactionChanges = getMessageReactionChanges(payload);
 

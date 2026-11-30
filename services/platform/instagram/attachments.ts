@@ -1,3 +1,9 @@
+/** 
+ * @fileoverview Functions for normalizing Instagram Graph API message attachments.
+ * @module services/platform/instagram/attachments
+ */
+
+
 /**
  * Attachment types recognised by the Instagram DM pipeline.
  * Anything the normalizer can't classify falls back to `'unknown'`.

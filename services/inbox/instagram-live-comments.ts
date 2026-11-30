@@ -1,5 +1,16 @@
+/**
+ * 
+ * @module services/inbox/instagram-live-comments
+ *
+ * @fileoverview Handles Instagram Live comment webhook events and persists comment
+ * content, commenter information, media references, and raw event payloads.
+ */
+
 import { prisma } from '@neup/core/database/prisma';
 
+/**
+ * Represents the payload of an Instagram Live comment event.
+ */
 type InstagramLiveCommentPayload = {
   from?: {
     id?: string;
@@ -14,11 +25,22 @@ type InstagramLiveCommentPayload = {
   text?: string;
 };
 
+/**
+ * Represents an Instagram webhook change containing a Live comment event.
+ */
 type InstagramLiveCommentChange = {
   field?: string;
   value?: InstagramLiveCommentPayload;
 };
 
+/**
+ * Extracts Instagram Live comment changes from an incoming webhook payload.
+ *
+ * Supports complete Meta webhook envelopes and individual field/value payloads.
+ *
+ * @param payload - The incoming Instagram webhook payload.
+ * @returns An array of changes matching the 'live_comments' field.
+ */
 function getLiveCommentChanges(payload: any): InstagramLiveCommentChange[] {
   if (!payload || typeof payload !== 'object') {
     return [];
@@ -37,6 +59,19 @@ function getLiveCommentChanges(payload: any): InstagramLiveCommentChange[] {
   });
 }
 
+/**
+ * Persists an Instagram Live comment in the database.
+ *
+ * Normalizes comment, media, and commenter information before inserting
+ * or updating the record using the platform comment ID.
+ *
+ * Preserves the original payload as JSONB.
+ * Comments without a valid comment ID are ignored.
+ *
+ * @param payload - The Instagram Live comment event data.
+ * @returns A promise that resolves when the comment is persisted or skipped.
+ * @throws If the database operation fails.
+ */
 async function saveInstagramLiveComment(payload: InstagramLiveCommentPayload) {
   const commentId = String(payload?.id ?? '').trim();
   const mediaId = String(payload?.media?.id ?? '').trim();
@@ -90,6 +125,16 @@ async function saveInstagramLiveComment(payload: InstagramLiveCommentPayload) {
   `;
 }
 
+/**
+ * Processes incoming Instagram Live comment webhook events.
+ *
+ * Extracts supported Live comment changes and sequentially persists
+ * each change containing a value.
+ *
+ * @param payload - The incoming Instagram webhook payload.
+ * @returns A promise that resolves when all Live comment changes are processed.
+ * @throws If a comment persistence operation fails.
+ */
 export async function processInstagramLiveCommentsWebhook(payload: any) {
   const liveCommentChanges = getLiveCommentChanges(payload);
 

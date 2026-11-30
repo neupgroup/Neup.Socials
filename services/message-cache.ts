@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Provides server-side services for managing a cache of messages.
+ * 
+ * This module defines functions for listing and upserting cached messages.
+ * It serves as a centralized interface for message caching operations in the application.
+ * 
+ * @module services/message-cache
+ */
+
 'use server';
 
 import { prisma } from '@neup/core/database/prisma';

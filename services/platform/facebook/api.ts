@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Utility functions for interacting with the Facebook Graph API.
+ * @module services/platform/facebook/api
+ */
+
 import { logError } from '@/services/error-logging';
 
 /** Facebook Graph API version used for all requests. */

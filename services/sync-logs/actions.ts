@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Server actions for retrieving and merging synchronization logs from current and legacy sources.
+ * 
+ * Each action handles data serialization, date formatting, and related account information retrieval.
+ * The actions are designed to be used in server-side contexts, such as API routes or server components.
+ * 
+ * @module services/sync-logs/actions
+ */
+
 'use server';
 
 import { getAccount } from '@/services/accounts';

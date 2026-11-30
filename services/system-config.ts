@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Provides server-side services for managing system configuration.
+ * 
+ * This module defines functions for getting and updating system configuration values.
+ * It serves as a centralized interface for system configuration operations in the application.
+ * 
+ * @module services/system-config
+ */
+
 'use server';
 
 /**

@@ -1,3 +1,12 @@
+/**
+ * @fileoverview LinkedIn post synchronization services.
+ *
+ * Retrieves posts from connected LinkedIn member accounts, identifies
+ * previously synchronized posts, persists new posts through the repository
+ * layer, and records synchronization results.
+ * 
+ * @module services/linkedin/sync-posts
+ */
 
 'use server';
 
@@ -6,6 +15,13 @@ import { decrypt } from '@neup/core/helpers/crypto';
 import { getLinkedInPosts } from '@/services/linkedin/api';
 import { logError } from '@/services/error-logging';
 
+/**
+ * Represents the result of a LinkedIn post synchronization operation.
+ *
+ * @property success - Whether the synchronization completed successfully.
+ * @property postsSynced - Number of newly synchronized posts reported by the operation.
+ * @property error - Optional error message describing a synchronization failure.
+ */
 type SyncResult = {
   success: boolean;
   postsSynced: number;
@@ -13,9 +29,28 @@ type SyncResult = {
 };
 
 /**
- * Fetches posts from a LinkedIn member's profile and stores them in Firestore.
- * @param accountId The Firestore document ID of the connected account.
- * @returns An object indicating success and the number of new posts synced.
+ * Synchronizes posts from a connected LinkedIn member account.
+ *
+ * Retrieves and validates the connected account, decrypts its stored access
+ * token, constructs the member's author URN, and fetches posts from LinkedIn.
+ *
+ * Previously synchronized posts are identified using their platform post IDs.
+ * Only new posts are persisted through the repository layer, preventing
+ * reinsertion of posts already identified in the local data store.
+ *
+ * Successfully processed LinkedIn accounts have their synchronization and
+ * update timestamps refreshed, including accounts with no available posts.
+ * Synchronization results are recorded in the synchronization log repository.
+ *
+ * Non-LinkedIn accounts are skipped and return a successful result with
+ * zero synchronized posts.
+ *
+ * Errors encountered during synchronization are recorded in the synchronization
+ * and centralized error logs before returning a failure result.
+ *
+ * @param accountId - Internal ID of the connected account to synchronize.
+ * @returns A promise resolving to the synchronization status, number of newly
+ * synchronized posts, and an optional error message.
  */
 export async function syncLinkedInPostsAction(accountId: string): Promise<SyncResult> {
   try {
@@ -77,7 +112,7 @@ export async function syncLinkedInPostsAction(accountId: string): Promise<SyncRe
         }))
       );
     }
-    
+
     await dataStore.accounts.update(accountId, {
       lastSyncedAt: new Date(),
       updatedAt: new Date(),

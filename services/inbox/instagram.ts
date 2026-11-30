@@ -1,8 +1,21 @@
+/**
+ * @module services/inbox/instagram
+ *
+ * @fileoverview Provides the primary entry point for incoming Instagram webhook events.
+ *
+ * Handles Instagram media comments and delegates Live comment and messaging
+ * events to their respective processing services.
+ */
+
 import { prisma } from '@neup/core/database/prisma';
 import { logError } from '@/services/error-logging';
 import { processInstagramLiveCommentsWebhook } from '@/services/inbox/instagram-live-comments';
 import { receiveInstagramMessages } from '@/services/instagram/receive-messages';
 
+/**
+ * Represents an Instagram media comment event containing commenter information,
+ * media references, comment identifiers, parent references, and comment content.
+ */
 type InstagramCommentPayload = {
   from?: {
     id?: string;
@@ -17,11 +30,22 @@ type InstagramCommentPayload = {
   text?: string;
 };
 
+/**
+ * Represents an Instagram webhook change containing a media comment event.
+ */
 type InstagramCommentChange = {
   field?: string;
   value?: InstagramCommentPayload;
 };
 
+/**
+ * Extracts Instagram media comment changes from an incoming webhook payload.
+ *
+ * Supports complete Meta webhook envelopes and individual field/value payloads.
+ *
+ * @param payload - The incoming Instagram webhook payload.
+ * @returns An array of changes matching the 'comments' field.
+ */
 function getCommentChanges(payload: any): InstagramCommentChange[] {
   if (!payload || typeof payload !== 'object') {
     return [];
@@ -40,6 +64,21 @@ function getCommentChanges(payload: any): InstagramCommentChange[] {
   });
 }
 
+/**
+ * Persists an Instagram media comment in the database.
+ *
+ * Normalizes comment identifiers, parent comment references, media information,
+ * commenter details, and comment content.
+ *
+ * Inserts a new comment or updates an existing record using the platform
+ * comment ID as the conflict key. Preserves the original payload as JSONB.
+ *
+ * Comments without a valid platform comment ID are ignored.
+ *
+ * @param payload - The Instagram media comment event data.
+ * @returns A promise that resolves when the comment is persisted or skipped.
+ * @throws If the database operation fails.
+ */
 async function saveInstagramComment(payload: InstagramCommentPayload) {
   const commentId = String(payload?.id ?? '').trim();
   const parentId = String(payload?.parent_id ?? '').trim();
@@ -93,6 +132,21 @@ async function saveInstagramComment(payload: InstagramCommentPayload) {
   `;
 }
 
+/**
+ * Processes incoming Instagram webhook events.
+ *
+ * Extracts and persists media comments before delegating Live comment
+ * processing and incoming messaging events to their respective services.
+ *
+ * Processing errors are recorded through the centralized error logging
+ * service and subsequently rethrown to the caller.
+ *
+ * @param payload - The incoming Instagram webhook payload.
+ * @returns A promise that resolves when all delegated processing completes.
+ * @throws If comment persistence or delegated webhook processing fails.
+ * @see processInstagramLiveCommentsWebhook
+ * @see receiveInstagramMessages
+ */
 export async function processInstagramWebhook(payload: any) {
   try {
     const commentChanges = getCommentChanges(payload);

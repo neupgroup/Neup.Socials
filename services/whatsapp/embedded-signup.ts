@@ -1,19 +1,50 @@
+/**
+ * @fileoverview Provides server-side actions for managing WhatsApp Embedded
+ * Signup, exchanging authorization codes, managing pre-verified phone numbers,
+ * requesting verification codes, and recording signup errors.
+ * 
+ * @module services/whatsapp/embedded-signup
+ */
+
 'use server';
 
 import { logError } from '@/services/error-logging';
 
+/**
+ * Represents the standardized result of a WhatsApp server action.
+ *
+ * @property success Indicates whether the action completed successfully.
+ * @property data Optional response data returned by the Graph API.
+ * @property error Optional error message describing an unsuccessful action.
+ */
 type ActionResult = {
   success: boolean;
   data?: unknown;
   error?: string;
 };
 
+/** The versioned Meta Graph API base URL used by Embedded Signup actions. */
 const GRAPH_BASE_URL = 'https://graph.facebook.com/v25.0';
 
+/**
+ * Resolves the access token used to authenticate WhatsApp API requests.
+ *
+ * Prioritizes the explicitly provided access token and falls back to
+ * the configured WhatsApp system user token.
+ *
+ * @param accessToken An optional WhatsApp access token.
+ * @returns The resolved access token, or undefined if unavailable.
+ */
 function resolveWhatsAppToken(accessToken?: string) {
   return accessToken || process.env.SOCIALS_WHATSAPP_SYSTEM_USER_TOKEN;
 }
 
+/**
+ * Converts an unknown error value into a readable error message.
+ *
+ * @param error The error value to normalize.
+ * @returns The error message or a fallback string representation.
+ */
 function toErrorMessage(error: unknown) {
   if (error instanceof Error) {
     return error.message;
@@ -21,6 +52,20 @@ function toErrorMessage(error: unknown) {
   return String(error ?? 'Unknown error');
 }
 
+/**
+ * Adds a phone number to a WhatsApp Business Account using the
+ * Meta Graph API's add_phone_numbers endpoint.
+ *
+ * Validates the required parameters, resolves the authentication token,
+ * and records unexpected request errors through the centralized error logger.
+ *
+ * @param params The phone number registration parameters.
+ * @param params.businessAccountId The target WhatsApp Business Account ID.
+ * @param params.phoneNumber The phone number to add.
+ * @param params.accessToken An optional access token overriding the system user token.
+ * @returns A promise resolving to the action result containing the API response
+ * or an error message.
+ */
 export async function addPreverifiedWhatsAppNumberAction({
   businessAccountId,
   phoneNumber,
@@ -72,6 +117,19 @@ export async function addPreverifiedWhatsAppNumberAction({
   }
 }
 
+/**
+ * Exchanges a WhatsApp Embedded Signup authorization code for an
+ * access token through the Meta Graph API.
+ *
+ * Uses the configured Facebook application credentials to authenticate
+ * the token exchange request.
+ *
+ * @param params The authorization code exchange parameters.
+ * @param params.code The authorization code received from Embedded Signup.
+ * @param params.redirectUri The redirect URI associated with the authorization request.
+ * @returns A promise resolving to the token exchange result containing
+ * the API response or an error message.
+ */
 export async function exchangeWhatsAppAccessTokenAction({
   code,
   redirectUri,
@@ -125,6 +183,21 @@ export async function exchangeWhatsAppAccessTokenAction({
   }
 }
 
+/**
+ * Requests a verification code for a pre-verified WhatsApp phone number
+ * through the Meta Graph API.
+ *
+ * Supports verification code delivery through SMS or voice calls,
+ * with an optional language preference.
+ *
+ * @param params The verification code request parameters.
+ * @param params.preverifiedId The identifier of the pre-verified phone number.
+ * @param params.codeMethod The verification code delivery method, either SMS or VOICE.
+ * @param params.language An optional language code for the verification message.
+ * @param params.accessToken An optional access token overriding the system user token.
+ * @returns A promise resolving to the verification code request result
+ * containing the API response or an error message.
+ */
 export async function requestPreverifiedWhatsAppNumberCodeAction({
   preverifiedId,
   codeMethod,
@@ -185,6 +258,17 @@ export async function requestPreverifiedWhatsAppNumberCodeAction({
   }
 }
 
+/**
+ * Submits a verification code to verify a pre-verified WhatsApp
+ * phone number through the Meta Graph API.
+ *
+ * @param params The phone number verification parameters.
+ * @param params.preverifiedId The identifier of the pre-verified phone number.
+ * @param params.code The verification code received through SMS or voice call.
+ * @param params.accessToken An optional access token overriding the system user token.
+ * @returns A promise resolving to the phone number verification result
+ * containing the API response or an error message.
+ */
 export async function verifyPreverifiedWhatsAppNumberCodeAction({
   preverifiedId,
   code,
@@ -237,6 +321,20 @@ export async function verifyPreverifiedWhatsAppNumberCodeAction({
   }
 }
 
+/**
+ * Retrieves pre-verified WhatsApp phone numbers associated with a
+ * Meta Business ID.
+ *
+ * Falls back to the configured business ID when none is explicitly provided
+ * and supports optional filtering by code verification status.
+ *
+ * @param params The pre-verified phone number retrieval parameters.
+ * @param params.businessId An optional Meta Business ID overriding the configured ID.
+ * @param params.status An optional code verification status filter.
+ * @param params.accessToken An optional access token overriding the system user token.
+ * @returns A promise resolving to the retrieval result containing
+ * the API response or an error message.
+ */
 export async function listPreverifiedWhatsAppNumbersAction({
   businessId,
   status,
@@ -292,6 +390,25 @@ export async function listPreverifiedWhatsAppNumbersAction({
   }
 }
 
+/**
+ * Records errors and unsuccessful exit events reported during the
+ * WhatsApp Embedded Signup process.
+ *
+ * Generates a fallback error message when none is provided and forwards
+ * the event metadata to the centralized error logging service.
+ *
+ * @param data The Embedded Signup error event information.
+ * @param data.eventType The type of signup event being reported.
+ * @param data.errorMessage An optional error message describing the failure.
+ * @param data.errorCode An optional error code associated with the event.
+ * @param data.currentStep The signup step at which the event occurred.
+ * @param data.sessionId The identifier of the Embedded Signup session.
+ * @param data.timestamp The timestamp associated with the event.
+ * @param data.businessId The associated Meta Business ID.
+ * @param data.wabaId The associated WhatsApp Business Account ID.
+ * @param data.phoneNumberId The associated WhatsApp phone number ID.
+ * @returns A promise that resolves when the error logging operation completes.
+ */
 export async function logWhatsAppEmbeddedSignupErrorAction(data: {
   eventType: string;
   errorMessage?: string | null;

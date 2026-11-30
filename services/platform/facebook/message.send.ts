@@ -1,3 +1,8 @@
+/**
+ * @fileoverview Functions for sending messages via the Facebook Graph API.
+ * @module services/platform/facebook/message.send
+ */
+
 'use server';
 
 import { logFacebookApiError, FACEBOOK_GRAPH_API_BASE_URL, getFacebookApi } from './api';

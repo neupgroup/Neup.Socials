@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Server actions for TikTok OAuth 2.0 authorization URL generation and credential retrieval.
+ * 
+ * This module provides functions to generate the TikTok OAuth authorization URL using the PKCE (S256) flow and to retrieve TikTok app credentials from environment variables.
+ * It ensures that required credentials are present and constructs the authorization URL with appropriate query parameters, including a secure state and code challenge.
+ * 
+ * @module services/tiktok/auth
+ */
+
 'use server';
 
 import crypto from 'crypto';

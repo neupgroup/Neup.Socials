@@ -1,3 +1,14 @@
+/**
+ * @fileoverview Server actions for managing connected accounts, including listing, fetching, creating, and syncing accounts. These actions are designed to be called from server components or API routes in a Next.js application.
+ * 
+ * The actions handle serialization of account data, converting Date fields to ISO strings for safe transmission to client components. They also include error handling and logging for remote account lookups and local account updates.
+ * 
+ * 
+ * Each action is designed to be used in a server-side context, leveraging Next.js server actions and the application's account services.
+ * 
+ * @module services/accounts/actions
+ */
+
 'use server';
 
 import { cookies } from 'next/headers';

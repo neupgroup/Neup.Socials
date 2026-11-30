@@ -1,5 +1,19 @@
+/**
+ * @module services/inbox/instagram-messages
+ *
+ * @fileoverview Handles Instagram messaging webhook events, including incoming messages,
+ * message edits, and read receipts.
+ *
+ * Persists messaging events as individual database records while retaining
+ * their original webhook payloads for historical reference.
+ */
+
 import { prisma } from '@neup/core/database/prisma';
 
+/**
+ * Represents Instagram messaging event data, including participant identifiers,
+ * timestamps, message content, attachments, edit information, and read receipts.
+ */
 type InstagramMessageEditPayload = {
   sender?: {
     id?: string;
@@ -23,16 +37,31 @@ type InstagramMessageEditPayload = {
   };
 };
 
+/**
+ * Represents an Instagram webhook change containing a message edit event.
+ */
 type InstagramMessageEditChange = {
   field?: string;
   value?: InstagramMessageEditPayload;
 };
 
+/**
+ * Represents an Instagram webhook change containing messaging event data.
+ */
 type InstagramMessageChange = {
   field?: string;
   value?: InstagramMessageEditPayload;
 };
 
+/**
+ * Converts a Unix timestamp expressed in seconds into a JavaScript Date.
+ *
+ * Falls back to the current date and time when the supplied value
+ * is missing, non-finite, or non-positive.
+ *
+ * @param value - The Unix timestamp in seconds as a number or string.
+ * @returns The parsed event date or the current date and time.
+ */
 function parseEventTimestamp(value: number | string | undefined): Date {
   const timestampValue = Number(value ?? 0);
 
@@ -43,6 +72,14 @@ function parseEventTimestamp(value: number | string | undefined): Date {
   return new Date();
 }
 
+/**
+ * Extracts incoming Instagram message changes from a webhook payload.
+ *
+ * Supports complete Meta webhook envelopes and individual field/value payloads.
+ *
+ * @param payload - The incoming Instagram webhook payload.
+ * @returns An array of changes matching the 'messages' field.
+ */
 function getMessageChanges(payload: any): InstagramMessageChange[] {
   if (!payload || typeof payload !== 'object') {
     return [];
@@ -61,6 +98,14 @@ function getMessageChanges(payload: any): InstagramMessageChange[] {
   });
 }
 
+/**
+ * Extracts Instagram message edit changes from a webhook payload.
+ *
+ * Supports complete Meta webhook envelopes and individual field/value payloads.
+ *
+ * @param payload - The incoming Instagram webhook payload.
+ * @returns An array of changes matching the 'message_edit' field.
+ */
 function getMessageEditChanges(payload: any): InstagramMessageEditChange[] {
   if (!payload || typeof payload !== 'object') {
     return [];
@@ -79,6 +124,14 @@ function getMessageEditChanges(payload: any): InstagramMessageEditChange[] {
   });
 }
 
+/**
+ * Extracts Instagram message read receipt changes from a webhook payload.
+ *
+ * Supports complete Meta webhook envelopes and individual field/value payloads.
+ *
+ * @param payload - The incoming Instagram webhook payload.
+ * @returns An array of changes matching the 'messaging_seen' field.
+ */
 function getMessagingSeenChanges(payload: any): InstagramMessageChange[] {
   if (!payload || typeof payload !== 'object') {
     return [];
@@ -97,6 +150,19 @@ function getMessagingSeenChanges(payload: any): InstagramMessageChange[] {
   });
 }
 
+/**
+ * Persists an Instagram message edit as an independent messaging event.
+ *
+ * Extracts participant identifiers, the edited message ID, updated content,
+ * edit count, and event timestamp.
+ *
+ * Always inserts a new database record rather than updating the original
+ * message, preserving the history of message edit events.
+ *
+ * @param payload - The Instagram message edit event data.
+ * @returns A promise that resolves when the edit event is stored.
+ * @throws If the database insertion fails.
+ */
 async function saveInstagramMessageEdit(payload: InstagramMessageEditPayload) {
   const senderId = String(payload?.sender?.id ?? '').trim();
   const recipientId = String(payload?.recipient?.id ?? '').trim();
@@ -134,6 +200,18 @@ async function saveInstagramMessageEdit(payload: InstagramMessageEditPayload) {
   `;
 }
 
+/**
+ * Persists an incoming Instagram message in the database.
+ *
+ * Normalizes participant identifiers, message content, and event timestamps
+ * while retaining the complete webhook payload as JSONB.
+ *
+ * Messages without a valid platform message ID are ignored.
+ *
+ * @param payload - The incoming Instagram message event data.
+ * @returns A promise that resolves when the message is stored or skipped.
+ * @throws If the database insertion fails.
+ */
 async function saveInstagramMessage(payload: InstagramMessageEditPayload) {
   const senderId = String(payload?.sender?.id ?? '').trim();
   const recipientId = String(payload?.recipient?.id ?? '').trim();
@@ -169,6 +247,16 @@ async function saveInstagramMessage(payload: InstagramMessageEditPayload) {
   `;
 }
 
+/**
+ * Persists an Instagram message read receipt as an independent event.
+ *
+ * Records participant identifiers, the referenced message ID, event timestamp,
+ * and original webhook payload without modifying existing message records.
+ *
+ * @param payload - The Instagram message read receipt event data.
+ * @returns A promise that resolves when the read receipt is stored.
+ * @throws If the database insertion fails.
+ */
 async function saveInstagramMessagingSeen(payload: InstagramMessageEditPayload) {
   const senderId = String(payload?.sender?.id ?? '').trim();
   const recipientId = String(payload?.recipient?.id ?? '').trim();
@@ -196,6 +284,18 @@ async function saveInstagramMessagingSeen(payload: InstagramMessageEditPayload) 
   `;
 }
 
+/**
+ * Processes incoming Instagram messaging webhook events.
+ *
+ * Extracts and sequentially processes incoming messages, message edits,
+ * and message read receipts, in that order.
+ *
+ * Changes without an associated value are ignored.
+ *
+ * @param payload - The incoming Instagram webhook payload.
+ * @returns A promise that resolves when all supported messaging events are processed.
+ * @throws If any messaging event persistence operation fails.
+ */
 export async function processInstagramMessagesWebhook(payload: any) {
   const messageChanges = getMessageChanges(payload);
   const messageEditChanges = getMessageEditChanges(payload);
@@ -226,6 +326,17 @@ export async function processInstagramMessagesWebhook(payload: any) {
   }
 }
 
+/**
+ * Delegates Instagram messaging webhook processing to the shared message processor.
+ *
+ * Processes all supported messaging event types, including incoming messages,
+ * message edits, and read receipts.
+ *
+ * @param payload - The incoming Instagram webhook payload.
+ * @returns A promise that resolves when messaging event processing completes.
+ * @throws If the delegated webhook processor fails.
+ * @see processInstagramMessagesWebhook
+ */
 export async function processInstagramMessageEditsWebhook(payload: any) {
   await processInstagramMessagesWebhook(payload);
 }

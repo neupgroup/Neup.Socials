@@ -1,3 +1,8 @@
+/**
+ * @fileoverview This file contains functions for managing connected accounts in the data store.
+ * @module services/accounts
+ */
+
 'use server';
 
 import { dataStore } from '@/services/repositories';

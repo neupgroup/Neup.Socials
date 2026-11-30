@@ -1,3 +1,12 @@
+/**
+ * @fileoverview Manages the publication of post collections across connected
+ * social media accounts, including Facebook, Instagram, and LinkedIn.
+ *
+ * Handles account authentication, platform-specific publishing, publication
+ * records, collection status updates, and error logging.
+ * 
+ * @module services/publishing
+ */
 
 'use server';
 
@@ -10,7 +19,25 @@ import { publishToLinkedIn } from '../../services/linkedin/api';
 
 /**
  * Publishes a post collection to all its selected social media accounts.
- * @param postCollectionId The ID of the postCollection document in Firestore.
+ *
+ * Retrieves the post collection and its associated accounts, decrypts account
+ * access tokens, and executes platform-specific publishing operations concurrently.
+ *
+ * Creates individual post records for successful publications and associates
+ * them with the original post collection.
+ *
+ * Supported platforms include Facebook, Instagram, and LinkedIn.
+ * Unsupported platforms are skipped.
+ *
+ * @param postCollectionId - The unique identifier of the post collection.
+ * @returns A promise that resolves when the publishing process completes.
+ * @throws {Error} If the post collection does not exist, has no selected
+ * accounts, or an error occurs during the main publishing process.
+ *
+ * @remarks
+ * Individual account failures are handled using Promise.allSettled.
+ * The collection is marked as Published after all publication attempts settle,
+ * regardless of whether every account was published successfully.
  */
 export async function publishContent(postCollectionId: string) {
   let postCollectionData: Awaited<ReturnType<typeof dataStore.postCollections.getById>> | null = null;
@@ -58,7 +85,7 @@ export async function publishContent(postCollectionId: string) {
           platformId: pageId,
           mediaCount: collectionData.mediaUrls?.length ?? 0,
         });
-        
+
         let response = null;
         let postLink = '';
         let platformPostId = '';
@@ -175,5 +202,3 @@ export async function publishContent(postCollectionId: string) {
     throw error;
   }
 }
-
-    

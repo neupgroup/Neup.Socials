@@ -6,6 +6,8 @@
  * 
  * IMPORTANT: pages_messaging requires Advanced Access Approval from Meta.
  * @see https://developers.facebook.com/docs/permissions/overview
+ * 
+ * @module services/facebook/auth-intents
  */
 
 /**
