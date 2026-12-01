@@ -16,6 +16,7 @@ import { self } from '@neup/logica/account/self';
 import { getAccountBasics } from '@neup/logica/account/lookup';
 import { logger } from '@neup/logica/logger';
 import { buildTextSearchWhere } from '@/services/searches/text-search';
+import { getAuthenticatedAccountId } from '@/services/oauth/session';
 import {
   countAccounts,
   createAccount,
@@ -299,6 +300,7 @@ export async function getWhatsAppAccountsAction() {
  * @param data.metadata Optional additional platform-specific data.
  * @returns The newly created account, serialized.
  */
+
 export async function createConnectedAccountAction(data: {
   platform: string;
   platformId?: string | null;
@@ -311,5 +313,12 @@ export async function createConnectedAccountAction(data: {
   nameStatus?: string | null;
   metadata?: unknown;
 }) {
-  return serializeAccount(await createAccount(data));
+  const authenticatedOwner = await getAuthenticatedAccountId();
+
+  const account = await createAccount({
+    ...data,
+    owner: authenticatedOwner,
+  });
+
+  return serializeAccount(account);
 }
