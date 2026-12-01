@@ -350,3 +350,18 @@ model Account {
 
   @@map("accounts")
 }
+
+model OAuthState {
+  id         String    @id @default(cuid())
+  stateHash  String    @unique
+  userId     String
+  platform   String
+  metadata   Json?
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, platform])
+  @@index([expiresAt])
+  @@map("oauth_states")
+}

@@ -329,6 +329,17 @@ exports.Prisma.AccountScalarFieldEnum = {
   moreDetails: 'moreDetails'
 };
 
+exports.Prisma.OAuthStateScalarFieldEnum = {
+  id: 'id',
+  stateHash: 'stateHash',
+  userId: 'userId',
+  platform: 'platform',
+  metadata: 'metadata',
+  expiresAt: 'expiresAt',
+  consumedAt: 'consumedAt',
+  createdAt: 'createdAt'
+};
+
 exports.Prisma.SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -378,7 +389,8 @@ exports.Prisma.ModelName = {
   FacebookComment: 'FacebookComment',
   PostComment: 'PostComment',
   InstagramLiveComment: 'InstagramLiveComment',
-  Account: 'Account'
+  Account: 'Account',
+  OAuthState: 'OAuthState'
 };
 
 /**
