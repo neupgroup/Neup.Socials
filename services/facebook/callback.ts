@@ -1,30 +1,9 @@
 
 /**
  * @fileoverview Handles the OAuth callback from Facebook.
- * 
- * This implements Facebook Login for Business + Messenger Platform onboarding (v25.0).
- * 
- * Flow:
- * 1. User is redirected from Facebook OAuth with authorization code
- * 2. Code is exchanged for user access token
- * 3. User access token is exchanged for long-lived token
- * 4. User's managed Facebook Pages are fetched
- * 5. For each page, a Page access token is obtained
- * 6. Page access token is encrypted and stored with user-selected intents
- * 7. App is subscribed to Page webhooks for real-time feed/message events
- * 
- * ⚠️ IMPORTANT REQUIREMENTS:
- * For Messenger permissions (pages_messaging, pages_manage_metadata) to work:
- * - Your Meta app must have Advanced Access Approval for these permissions
- * - The app must be configured with Messenger Platform use case
- * - Users must be admins/developers on your Meta app
- * 
- * Without Advanced Access, Meta will silently grant/ignore these permissions.
- * 
- * @see https://developers.facebook.com/docs/facebook-login/access-tokens
- * @see https://developers.facebook.com/docs/messages
- * @see https://developers.facebook.com/docs/pages-api/webhooks-for-pages
- * 
+ *
+ * This implements Facebook Login for Business + Messenger Platform onboarding.
+ *
  * @module services/facebook/callback
  */
 'use server';
@@ -35,70 +14,83 @@ import {
   getUserPages,
   subscribeAppToPageWebhooks,
 } from '../../services/facebook/api';
-import { FACEBOOK_AUTH_INTENTS, type FacebookAuthIntent } from './auth-intents';
-import { validateState, encrypt } from '@neup/core/helpers/crypto';
+import {
+  FACEBOOK_AUTH_INTENTS,
+  type FacebookAuthIntent,
+} from './auth-intents';
+import { encrypt } from '@neup/core/helpers/crypto';
 import { dataStore } from '@/services/repositories';
 import { logError } from '@/services/error-logging';
+import type { ConsumedOAuthState } from '@/services/oauth/state';
 
-function extractFacebookIntentsFromState(state: string): FacebookAuthIntent[] {
-  try {
-    const decoded = JSON.parse(Buffer.from(state, 'base64').toString('utf8'));
-    const intents = Array.isArray(decoded.facebookIntents) ? decoded.facebookIntents : [];
-    const validIntents = new Set(FACEBOOK_AUTH_INTENTS);
-    const selected = intents.filter((intent: string): intent is FacebookAuthIntent => validIntents.has(intent as FacebookAuthIntent));
-    return selected.length > 0 ? selected : ['posts'];
-  } catch {
+function getFacebookIntents(
+  metadata: ConsumedOAuthState['metadata'],
+): FacebookAuthIntent[] {
+  const intents = metadata?.facebookIntents;
+
+  if (!Array.isArray(intents)) {
     return ['posts'];
   }
+
+  const validIntents = new Set(FACEBOOK_AUTH_INTENTS);
+
+  const selected = intents.filter(
+    (intent): intent is FacebookAuthIntent =>
+      typeof intent === 'string' &&
+      validIntents.has(intent as FacebookAuthIntent),
+  );
+
+  return selected.length > 0 ? selected : ['posts'];
 }
 
 /**
- * Handles the OAuth callback from Facebook. It exchanges the authorization code
- * for an access token, fetches the user's pages, and stores the page information
- * securely in Postgres with user-selected intentions.
- * 
- * The user-selected intents (messages, posts) are persisted in account.metadata.authIntents
- * so that later API calls respect what the user authorized.
- * 
- * ⚠️ CRITICAL: If users selected 'messages' intent:
- * - You MUST have Advanced Access Approval from Meta for pages_messaging and pages_manage_metadata
- * - Without it, Facebook will grant the scopes but API calls to messages endpoints may fail
- * - Test with a developer account first; Advanced Access applies per-app
+ * Handles the Facebook OAuth callback using an already validated,
+ * atomically consumed OAuth state.
  *
- * @param code - The authorization code provided by Facebook.
- * @param state - The state parameter for CSRF validation.
- * @returns An object indicating success or failure.
+ * The callback route is responsible for consuming the state exactly once.
  */
-export async function handleFacebookCallback(code: string, state: string) {
-  let userId = 'anonymous';
+export async function handleFacebookCallback(
+  code: string,
+  consumedState: ConsumedOAuthState,
+) {
+  const userId = consumedState.userId;
+
   try {
-    // 1. Validate the state parameter to prevent CSRF attacks.
-    const validationResult = await validateState(state);
-    userId = validationResult.userId;
     if (!userId) {
-      throw new Error('State validation failed: No user ID present.');
+      throw new Error('Validated OAuth state does not contain an account ID.');
     }
-    const selectedIntents = extractFacebookIntentsFromState(state);
 
-    // 2. Exchange the code for a short-lived user access token.
-    const shortLivedTokenResponse = await exchangeCodeForShortLivedToken(code);
+    if (consumedState.platform !== 'Facebook') {
+      throw new Error('OAuth state platform does not match Facebook.');
+    }
 
-    // 3. Exchange the short-lived token for a long-lived one.
+    const selectedIntents = getFacebookIntents(consumedState.metadata);
+
+    // 1. Exchange the authorization code for a short-lived user access token.
+    const shortLivedTokenResponse =
+      await exchangeCodeForShortLivedToken(code);
+
+    // 2. Exchange the short-lived token for a long-lived token.
     const longLivedTokenResponse = await exchangeForLongLivedToken(
-      shortLivedTokenResponse.access_token
+      shortLivedTokenResponse.access_token,
     );
+
     const longLivedUserToken = longLivedTokenResponse.access_token;
 
-    // 4. Fetch the user's pages using the long-lived user token.
+    // 3. Fetch the user's Facebook Pages.
     const pagesResponse = await getUserPages(longLivedUserToken);
 
     if (!pagesResponse.data || pagesResponse.data.length === 0) {
-      return { success: false, error: 'No Facebook pages found for this user.' };
+      return {
+        success: false,
+        error: 'No Facebook pages found for this user.',
+      };
     }
 
-    // 5. Store page details securely in Postgres for the user.
+    // 4. Store Page details and encrypted Page access tokens.
     for (const page of pagesResponse.data) {
       const encryptedToken = await encrypt(page.access_token);
+
       await dataStore.accounts.upsertByOwnerPlatformId({
         owner: userId,
         platform: 'Facebook',
@@ -120,19 +112,28 @@ export async function handleFacebookCallback(code: string, state: string) {
         },
       });
 
-      // Install app subscriptions for real-time Page webhook delivery.
-      // feed covers post/comment changes; messages is only requested when user selected that intent.
+      // 5. Subscribe the app to Page webhooks.
       try {
         const subscribedFields = [
           'feed',
           ...(selectedIntents.includes('messages') ? ['messages'] : []),
         ];
-        await subscribeAppToPageWebhooks(page.id, page.access_token, subscribedFields);
-      } catch (subscriptionError: any) {
+
+        await subscribeAppToPageWebhooks(
+          page.id,
+          page.access_token,
+          subscribedFields,
+        );
+      } catch (subscriptionError: unknown) {
+        const errorMessage =
+          subscriptionError instanceof Error
+            ? subscriptionError.message
+            : 'Failed to subscribe app to Facebook page webhooks.';
+
         await logError({
           process: 'subscribeAppToPageWebhooks',
           location: 'Facebook Callback Handler',
-          errorMessage: subscriptionError?.message || 'Failed to subscribe app to Facebook page webhooks.',
+          errorMessage,
           user: userId,
           context: {
             pageId: page.id,
@@ -143,22 +144,32 @@ export async function handleFacebookCallback(code: string, state: string) {
       }
     }
 
-    return { success: true, message: `${pagesResponse.data.length} Facebook page(s) connected successfully.` };
-  } catch (error: any) {
+    return {
+      success: true,
+      message: `${pagesResponse.data.length} Facebook page(s) connected successfully.`,
+    };
+  } catch (error: unknown) {
+    const errorMessage =
+      error instanceof Error
+        ? error.message
+        : 'An unknown error occurred during the Facebook callback.';
+
     console.error('Error in Facebook callback handler:', error);
-    
-    // Log the error using the new service
+
     await logError({
-        process: 'handleFacebookCallback',
-        location: 'Facebook Callback Handler',
-        errorMessage: error.message,
-        user: userId,
-        context: {
-            step: 'Facebook OAuth Callback Processing',
-            state,
-        },
+      process: 'handleFacebookCallback',
+      location: 'Facebook Callback Handler',
+      errorMessage,
+      user: userId,
+      context: {
+        step: 'Facebook OAuth Callback Processing',
+        platform: 'Facebook',
+      },
     });
-    
-    return { success: false, error: error.message || 'An unknown error occurred during the Facebook callback.' };
+
+    return {
+      success: false,
+      error: errorMessage,
+    };
   }
 }
