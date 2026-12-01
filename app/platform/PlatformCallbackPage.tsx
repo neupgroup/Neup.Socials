@@ -18,8 +18,8 @@ export function PlatformCallbackPage({ platform }: { platform: Platform }) {
     const code = searchParams.get('code');
     const state = searchParams.get('state');
 
-    if (!handlerUrl || !code) {
-      setMessage('Authorization response is incomplete.');
+    if (!handlerUrl || !code || !state) {
+      setMessage('Authorization response is incomplete. Missing code or state.');
       return;
     }
 

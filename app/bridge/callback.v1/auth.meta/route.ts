@@ -1,6 +1,8 @@
+
 import { NextRequest, NextResponse } from 'next/server';
 import { handleFacebookCallback } from '@/services/facebook/callback';
 import { handleInstagramCallback } from '@/services/instagram/callback';
+import { consumeOAuthState } from '@/services/oauth/state';
 import { logError } from '@/services/error-logging';
 import { Link } from '@neup/components/ui/link';
 
@@ -13,29 +15,20 @@ function escapeHtml(value: string) {
     .replace(/'/g, '&#39;');
 }
 
-function resolvePlatformFromState(state: string) {
-  try {
-    const decoded = JSON.parse(Buffer.from(state, 'base64').toString('utf8')) as {
-      platform?: string;
-      facebookIntents?: unknown;
-    };
-    if (decoded.platform) return decoded.platform;
-    if (decoded.facebookIntents) return 'Facebook';
-    return null;
-  } catch {
-    return null;
-  }
-}
-
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get('code');
-  let state = searchParams.get('state');
+  const state = searchParams.get('state');
   const error = searchParams.get('error');
   const errorDescription = searchParams.get('error_description');
 
+  // WhatsApp Embedded Signup uses a separate popup messaging flow.
+  // Keep this separate from Facebook and Instagram OAuth state.
   if (!state) {
-    const errorMessage = errorDescription || error || (code ? null : 'Missing authorization code.');
+    const errorMessage =
+      errorDescription ||
+      error ||
+      (code ? null : 'Missing authorization code.');
 
     const payload: Record<string, string> = {
       type: 'WHATSAPP_EMBEDDED_SIGNUP_CODE',
@@ -45,8 +38,12 @@ export async function GET(request: NextRequest) {
     if (errorMessage) payload.error = errorMessage;
 
     const payloadJson = escapeHtml(JSON.stringify(payload));
-    const heading = errorMessage ? 'Embedded Signup Failed' : 'Embedded Signup Complete';
-    const description = errorMessage || 'You can close this window and return to the app.';
+    const heading = errorMessage
+      ? 'Embedded Signup Failed'
+      : 'Embedded Signup Complete';
+    const description =
+      errorMessage ||
+      'You can close this window and return to the app.';
 
     const html = `<!DOCTYPE html>
 <html lang="en">
@@ -108,61 +105,95 @@ export async function GET(request: NextRequest) {
     await logError({
       process: 'Meta OAuth Callback',
       location: 'GET /bridge/callback.v1/auth.meta',
-      errorMessage: errorDescription || 'User denied the request or an error occurred.',
+      errorMessage:
+        errorDescription ||
+        'User denied the request or an error occurred.',
       context: { error, errorDescription },
     });
-    return NextResponse.redirect(Link.takesTo('/accounts/add?error=meta-denied').get());
-  }
-
-  if (!code || !state) {
-    await logError({
-      process: 'Meta OAuth Callback',
-      location: 'GET /bridge/callback.v1/auth.meta',
-      errorMessage: 'Missing code or state parameter in callback.',
-    });
-    return NextResponse.redirect(Link.takesTo('/accounts/add?error=invalid-callback').get());
-  }
-
-  state = decodeURIComponent(state);
-  const platform = resolvePlatformFromState(state);
-
-  if (!platform) {
-    await logError({
-      process: 'Meta OAuth Callback',
-      location: 'GET /bridge/callback.v1/auth.meta',
-      errorMessage: 'Missing platform in state payload.',
-    });
-    return NextResponse.redirect(Link.takesTo('/accounts/add?error=invalid-callback').get());
-  }
-
-  if (platform === 'Facebook') {
-    const result = await handleFacebookCallback(code, state);
-
-    if (result.success) {
-      return NextResponse.redirect(Link.takesTo('/bridge/success?status=success&platform=Facebook').get());
-    }
 
     return NextResponse.redirect(
-      Link.takesTo(`/bridge/success?error=${encodeURIComponent(result.error ?? 'callback-failed')}&platform=Facebook`).get()
+      Link.takesTo('/accounts/add?error=meta-denied').get(),
     );
   }
 
-  if (platform === 'Instagram') {
-    const result = await handleInstagramCallback(code, state);
+  if (!code) {
+    await logError({
+      process: 'Meta OAuth Callback',
+      location: 'GET /bridge/callback.v1/auth.meta',
+      errorMessage: 'Missing authorization code in callback.',
+    });
+
+    return NextResponse.redirect(
+      Link.takesTo('/accounts/add?error=invalid-callback').get(),
+    );
+  }
+
+  // Facebook: consume the new opaque state atomically.
+  const facebookState = await consumeOAuthState(state, 'Facebook');
+
+  if (facebookState) {
+    const result = await handleFacebookCallback(code, facebookState);
 
     if (result.success) {
-      return NextResponse.redirect(Link.takesTo('/bridge/success?status=success&platform=Instagram').get());
+      return NextResponse.redirect(
+        Link.takesTo(
+          '/bridge/success?status=success&platform=Facebook',
+        ).get(),
+      );
     }
 
     return NextResponse.redirect(
-      Link.takesTo(`/bridge/success?error=${encodeURIComponent(result.error ?? 'callback-failed')}&platform=Instagram`).get()
+      Link.takesTo(
+        `/bridge/success?error=${encodeURIComponent(
+          result.error ?? 'callback-failed',
+        )}&platform=Facebook`,
+      ).get(),
+    );
+  }
+
+  // Temporary legacy compatibility for Instagram.
+  // Remove this after Instagram has migrated to the new OAuth state system.
+  let legacyPlatform: string | null = null;
+
+  try {
+    const decoded = JSON.parse(
+      Buffer.from(state, 'base64').toString('utf8'),
+    ) as {
+      platform?: string;
+    };
+
+    legacyPlatform = decoded.platform ?? null;
+  } catch {
+    legacyPlatform = null;
+  }
+
+  if (legacyPlatform === 'Instagram') {
+    const result = await handleInstagramCallback(code, state);
+
+    if (result.success) {
+      return NextResponse.redirect(
+        Link.takesTo(
+          '/bridge/success?status=success&platform=Instagram',
+        ).get(),
+      );
+    }
+
+    return NextResponse.redirect(
+      Link.takesTo(
+        `/bridge/success?error=${encodeURIComponent(
+          result.error ?? 'callback-failed',
+        )}&platform=Instagram`,
+      ).get(),
     );
   }
 
   await logError({
     process: 'Meta OAuth Callback',
     location: 'GET /bridge/callback.v1/auth.meta',
-    errorMessage: `Unsupported platform in state: ${platform}`,
+    errorMessage: 'Invalid, expired, reused, or unsupported OAuth state.',
   });
-  return NextResponse.redirect(Link.takesTo('/accounts/add?error=unsupported-platform').get());
+
+  return NextResponse.redirect(
+    Link.takesTo('/accounts/add?error=invalid-callback').get(),
+  );
 }

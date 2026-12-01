@@ -340,7 +340,6 @@ export function AddAccountForm({ embeddedSignupConfigId, oauthStatus }: AddAccou
         nameStatus: accountNameResult.name_status,
         encryptedToken: encryptedAccessToken,
         status: 'Active',
-        owner: userId,
         metadata: {
           embeddedSignup: true,
           wabaId,
@@ -362,7 +361,7 @@ export function AddAccountForm({ embeddedSignupConfigId, oauthStatus }: AddAccou
       setIsEmbeddedSubmitting(false);
       setIsEmbeddedProcessing(false);
     }
-  }, [embeddedSignupAssetIds, embeddedSignupBusinessId, embeddedSignupRedirectUri, router, toast, userId]);
+  }, [embeddedSignupAssetIds, embeddedSignupBusinessId, embeddedSignupRedirectUri, router, toast]);
 
   React.useEffect(() => {
     if (whatsappConnectMode !== 'embedded') return;
@@ -447,11 +446,12 @@ export function AddAccountForm({ embeddedSignupConfigId, oauthStatus }: AddAccou
 
     setIsSubmitting(true);
     try {
-      const authUrl = selectedPlatform === 'Facebook'
-        ? await getFacebookAuthUrl(userId, selectedFacebookIntents)
-        : selectedPlatform === 'Instagram'
-          ? await getInstagramAuthUrl(userId)
-          : await platform.handler!(userId);
+      const authUrl =
+  selectedPlatform === 'Facebook'
+    ? await getFacebookAuthUrl(selectedFacebookIntents)
+    : selectedPlatform === 'Instagram'
+      ? await getInstagramAuthUrl(userId)
+      : await getLinkedInAuthUrl(userId);
       
       window.location.assign(authUrl);
       setIsSubmitting(false);
@@ -492,8 +492,7 @@ export function AddAccountForm({ embeddedSignupConfigId, oauthStatus }: AddAccou
           nameStatus: accountNameResult.name_status,
           encryptedToken: encryptedAccessToken,
           status: 'Active',
-          owner: userId,
-        });
+          });
 
         toast({ title: 'WhatsApp account connected successfully!' });
         router.push('/accounts');
@@ -503,8 +502,7 @@ export function AddAccountForm({ embeddedSignupConfigId, oauthStatus }: AddAccou
           username: data.username,
           name: data.username,
           status: 'Active',
-          owner: userId,
-        });
+          });
         toast({ title: `${data.platform} account connected successfully!` });
         router.push('/accounts');
       }
