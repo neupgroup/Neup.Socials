@@ -1,10 +1,10 @@
 /**
  * @fileoverview Provides server-side services for accessing and manipulating data through Prisma-backed repositories.
- * 
+ *
  * This module defines a `dataStore` object that serves as a centralized interface for repository operations.
  * It provides methods for listing, counting, retrieving, creating, updating, and deleting records across various data models.
  * The repositories are implemented using Prisma model delegates, and unsupported operations are logged and throw errors.
- * 
+ *
  * @module services/repositories
  */
 
@@ -67,41 +67,71 @@ const accountWhere = (args: any = {}) => ({
  * for that method.
  */
 const stores: Record<string, Record<string, (...args: any[]) => Promise<any>>> = {
+  /** OAuth states (Prisma model `oAuthState`). */
+  oauthStates: {
+    create: (data: any) =>
+      model('oAuthState').create({ data }),
+
+    consume: async (stateHash: string, platform?: string) => {
+      const now = new Date();
+
+      const result = await model('oAuthState').updateMany({
+        where: {
+          stateHash,
+          ...(platform ? { platform } : {}),
+          consumedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: {
+          consumedAt: now,
+        },
+      });
+
+      if (result.count !== 1) {
+        return null;
+      }
+
+      return model('oAuthState').findUnique({
+        where: { stateHash },
+      });
+    },
+  },
+
   /** Connected social accounts (Prisma model `connectedAccount`). */
   accounts: {
     /** Lists accounts, newest `connectedOn` first by default. Accepts `owner`, `search`, `searchFilter`, `skip`, `take`, `orderBy`. */
     list: (args = {}) => model('connectedAccount').findMany({ where: accountWhere(args), skip: args.skip, take: args.take, orderBy: args.orderBy ?? { connectedOn: 'desc' } }),
-    
+
     /** Counts accounts matching the same filters as `list`. */
     count: (args = {}) => model('connectedAccount').count({ where: accountWhere(args) }),
-    
+
     /** Gets an account by ID, or `null`. */
     getById: (id) => model('connectedAccount').findUnique(byId(id)),
-    
+
     /** Gets accounts whose ID is in `ids`. */
     getByIds: (ids) => model('connectedAccount').findMany({ where: { id: { in: ids } } }),
-    
+
     /** Lists all WhatsApp accounts. */
     getWhatsAppAccounts: () => model('connectedAccount').findMany({ where: { platform: 'WhatsApp' } }),
-    
+
     /** Finds the first account matching owner, platform, and platform ID. */
     findByOwnerPlatformId: (owner, platform, platformId) => model('connectedAccount').findFirst({ where: { owner, platform, platformId } }),
-    
+
     /** Finds the first account matching an arbitrary `where` on platform fields. */
     findByPlatformPlatformId: (where) => model('connectedAccount').findFirst({ where }),
-    
+
     /** Finds the WhatsApp account with the given platform ID. */
     findWhatsAppAccount: (platformId) => model('connectedAccount').findFirst({ where: { platform: 'WhatsApp', platformId } }),
-    
+
     /** Creates an account. */
     create: (data) => model('connectedAccount').create({ data }),
-    
+
     /** Updates an account by ID. */
     update: (id, data) => model('connectedAccount').update({ where: { id }, data }),
-    
+
     /** Deletes an account by ID. */
     delete: (id) => model('connectedAccount').delete(byId(id)),
-    
+
     /**
      * Creates or updates an account keyed by the (platform, platformId, owner)
      * unique constraint. Accepts both the legacy shape (provider fields nested
