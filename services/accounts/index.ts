@@ -3,12 +3,13 @@
  * @module services/accounts
  */
 
-'use server';
+"use server";
 
-import { dataStore } from '@/services/repositories';
-import { logError } from '@/services/error-logging';
-import { encrypt } from '@neup/core/helpers/crypto';
-import { revalidatePath } from 'next/cache';
+import { dataStore } from "@/services/repositories";
+import { logError } from "@/services/error-logging";
+import { encrypt } from "@neup/core/helpers/crypto";
+import { revalidatePath } from "next/cache";
+import { getAuthenticatedAccountId } from "@/services/oauth/session";
 
 /** Lists connected accounts, with optional filtering and pagination handled by the data store. */
 export const listAccounts = dataStore.accounts.list;
@@ -26,10 +27,12 @@ export const getAccountsByIds = dataStore.accounts.getByIds;
 export const getWhatsAppAccounts = dataStore.accounts.getWhatsAppAccounts;
 
 /** Finds a connected account by its owner and its ID on the platform. */
-export const findAccountByOwnerPlatformId = dataStore.accounts.findByOwnerPlatformId;
+export const findAccountByOwnerPlatformId =
+  dataStore.accounts.findByOwnerPlatformId;
 
 /** Finds connected accounts by platform and platform ID. */
-export const findAccountsByPlatformId = dataStore.accounts.findByPlatformPlatformId;
+export const findAccountsByPlatformId =
+  dataStore.accounts.findByPlatformPlatformId;
 
 /** Finds a connected WhatsApp account. */
 export const findWhatsAppAccount = dataStore.accounts.findWhatsAppAccount;
@@ -44,7 +47,8 @@ export const updateAccount = dataStore.accounts.update;
 export const deleteAccount = dataStore.accounts.delete;
 
 /** Creates or updates a connected account, matched by owner and platform ID. */
-export const upsertAccountByOwnerPlatformId = dataStore.accounts.upsertByOwnerPlatformId;
+export const upsertAccountByOwnerPlatformId =
+  dataStore.accounts.upsertByOwnerPlatformId;
 
 /** Lists all local accounts stored in this app. */
 export const listLocalAccounts = dataStore.localAccounts.list;
@@ -56,55 +60,97 @@ export const getLocalAccount = dataStore.localAccounts.getById;
 export const updateLocalAccount = dataStore.localAccounts.update;
 
 /**
- * Deletes a connected account from Firestore.
- * @param id The ID of the account document to delete.
- * @returns A result object indicating success or failure, with an error message on failure.
+ * Deletes a connected account only if it belongs to the authenticated user.
  */
-export async function disconnectAccountAction(id: string): Promise<{ success: boolean; error?: string }> {
-    if (!id) {
-        return { success: false, error: 'No account ID provided.' };
+export async function disconnectAccountAction(
+  id: string,
+): Promise<{ success: boolean; error?: string }> {
+  if (!id) {
+    return { success: false, error: "No account ID provided." };
+  }
+
+  try {
+    const authenticatedOwner = await getAuthenticatedAccountId();
+    const account = await dataStore.accounts.getById(id);
+
+    if (!account || account.owner !== authenticatedOwner) {
+      return {
+        success: false,
+        error: "Account not found or access denied.",
+      };
     }
-    try {
-        await dataStore.accounts.delete(id);
-        revalidatePath('/accounts');
-        return { success: true };
-    } catch (error: any) {
-        await logError({
-            process: 'disconnectAccountAction',
-            location: 'Account Actions',
-            errorMessage: error.message,
-            context: { accountId: id },
-        });
-        return { success: false, error: 'Failed to disconnect the account.' };
-    }
+
+    await dataStore.accounts.delete(id);
+
+    revalidatePath("/accounts");
+
+    return { success: true };
+  } catch (error: unknown) {
+    await logError({
+      process: "disconnectAccountAction",
+      location: "Account Actions",
+      errorMessage: error instanceof Error ? error.message : "Unknown error",
+      context: { accountId: id },
+    });
+
+    return {
+      success: false,
+      error: "Failed to disconnect the account.",
+    };
+  }
 }
 
 /**
- * Updates the access token for a WhatsApp account.
- * The new token is encrypted before it is stored.
- * @param id The ID of the account document.
- * @param newAccessToken The new access token to store.
- * @returns A result object indicating success or failure, with an error message on failure.
+ * Updates the encrypted access token only for the authenticated user's
+ * WhatsApp account.
  */
-export async function updateWhatsAppTokenAction(id: string, newAccessToken: string): Promise<{ success: boolean; error?: string }> {
-    if (!id || !newAccessToken) {
-        return { success: false, error: 'Account ID and new token are required.' };
+export async function updateWhatsAppTokenAction(
+  id: string,
+  newAccessToken: string,
+): Promise<{ success: boolean; error?: string }> {
+  if (!id || !newAccessToken?.trim()) {
+    return {
+      success: false,
+      error: "Account ID and new token are required.",
+    };
+  }
+
+  try {
+    const authenticatedOwner = await getAuthenticatedAccountId();
+    const account = await dataStore.accounts.getById(id);
+
+    if (
+      !account ||
+      account.owner !== authenticatedOwner ||
+      account.platform !== "WhatsApp"
+    ) {
+      return {
+        success: false,
+        error: "WhatsApp account not found or access denied.",
+      };
     }
-    try {
-        const encryptedToken = await encrypt(newAccessToken);
-        await dataStore.accounts.update(id, {
-            encryptedToken: encryptedToken,
-            updatedAt: new Date(),
-        });
-        revalidatePath(`/accounts/${id}`);
-        return { success: true };
-    } catch (error: any) {
-         await logError({
-            process: 'updateWhatsAppTokenAction',
-            location: 'Account Actions',
-            errorMessage: error.message,
-            context: { accountId: id },
-        });
-        return { success: false, error: 'Failed to update the access token.' };
-    }
+
+    const encryptedToken = await encrypt(newAccessToken);
+
+    await dataStore.accounts.update(id, {
+      encryptedToken,
+      updatedAt: new Date(),
+    });
+
+    revalidatePath(`/accounts/${id}`);
+
+    return { success: true };
+  } catch (error: unknown) {
+    await logError({
+      process: "updateWhatsAppTokenAction",
+      location: "Account Actions",
+      errorMessage: error instanceof Error ? error.message : "Unknown error",
+      context: { accountId: id },
+    });
+
+    return {
+      success: false,
+      error: "Failed to update the access token.",
+    };
+  }
 }

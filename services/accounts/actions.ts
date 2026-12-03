@@ -1,22 +1,23 @@
 /**
  * @fileoverview Server actions for managing connected accounts, including listing, fetching, creating, and syncing accounts. These actions are designed to be called from server components or API routes in a Next.js application.
- * 
+ *
  * The actions handle serialization of account data, converting Date fields to ISO strings for safe transmission to client components. They also include error handling and logging for remote account lookups and local account updates.
- * 
- * 
+ *
+ *
  * Each action is designed to be used in a server-side context, leveraging Next.js server actions and the application's account services.
- * 
+ *
  * @module services/accounts/actions
  */
 
-'use server';
+"use server";
 
-import { cookies } from 'next/headers';
-import { self } from '@neup/logica/account/self';
-import { getAccountBasics } from '@neup/logica/account/lookup';
-import { logger } from '@neup/logica/logger';
-import { buildTextSearchWhere } from '@/services/searches/text-search';
-import { getAuthenticatedAccountId } from '@/services/oauth/session';
+import { cookies } from "next/headers";
+import { self } from "@neup/logica/account/self";
+import { getAccountBasics } from "@neup/logica/account/lookup";
+import { logger } from "@neup/logica/logger";
+import { buildTextSearchWhere } from "@/services/searches/text-search";
+import { encrypt } from "@neup/core/helpers/crypto";
+import { getAuthenticatedAccountId } from "@/services/oauth/session";
 import {
   countAccounts,
   createAccount,
@@ -27,7 +28,7 @@ import {
   listLocalAccounts,
   getLocalAccount,
   updateLocalAccount,
-} from '@/services/accounts';
+} from "@/services/accounts";
 
 const PAGE_SIZE = 10;
 
@@ -67,11 +68,12 @@ const serializeAccount = (account: Awaited<ReturnType<typeof getAccount>>) =>
  * lookup fails.
  */
 export async function ensureCurrentAccountAction() {
-  const authToken = (await cookies()).get('auth')?.value ?? null;
+  const authToken = (await cookies()).get("auth")?.value ?? null;
   if (!authToken) return null;
 
-  const authentication = await self.isAuthenticated('local', authToken);
-  if (!authentication.authenticated || !('payload' in authentication)) return null;
+  const authentication = await self.isAuthenticated("local", authToken);
+  if (!authentication.authenticated || !("payload" in authentication))
+    return null;
 
   const accountId = authentication.payload.aid?.trim();
   if (!accountId) return null;
@@ -80,7 +82,7 @@ export async function ensureCurrentAccountAction() {
   try {
     accountInfo = await getAccountBasics({
       accountId,
-      fields: ['displayName', 'displayImage', 'neupid'],
+      fields: ["displayName", "displayImage", "neupid"],
     });
   } catch {
     return null;
@@ -103,7 +105,10 @@ export async function ensureCurrentAccountAction() {
  * @returns An object with `items` (the serialized accounts for this page, up to
  * PAGE_SIZE) and `hasMore` (true if more accounts exist beyond this page).
  */
-export async function listAccountsAction({ search, skip = 0 }: {
+export async function listAccountsAction({
+  search,
+  skip = 0,
+}: {
   search?: string;
   skip?: number;
 }) {
@@ -111,18 +116,28 @@ export async function listAccountsAction({ search, skip = 0 }: {
   const currentAccount = await ensureCurrentAccountAction();
 
   const owner = [accountId, currentAccount?.neupId].filter(
-    (value): value is string => Boolean(value)
+    (value): value is string => Boolean(value),
   );
-  const searchBuild = buildTextSearchWhere(search, ['name', 'username', 'platform']);
+  const searchBuild = buildTextSearchWhere(search, [
+    "name",
+    "username",
+    "platform",
+  ]);
   const [accounts, total] = await Promise.all([
-    listAccounts({ owner, search, searchFilter: searchBuild.where, skip, take: PAGE_SIZE }),
+    listAccounts({
+      owner,
+      search,
+      searchFilter: searchBuild.where,
+      skip,
+      take: PAGE_SIZE,
+    }),
     countAccounts({ owner, search, searchFilter: searchBuild.where }),
   ]);
 
   return {
     items: accounts.map(
       (account: NonNullable<Awaited<ReturnType<typeof getAccount>>>) =>
-        serializeAccount(account)!
+        serializeAccount(account)!,
     ),
     hasMore: skip + accounts.length < total,
   };
@@ -135,10 +150,24 @@ export async function listAccountsAction({ search, skip = 0 }: {
  * @param params.search Optional search text matched against name, username, and platform.
  * @returns An array of all matching accounts, serialized.
  */
-export async function listAllAccountsAction({ owner, search }: { owner?: string; search?: string } = {}) {
-  const searchBuild = buildTextSearchWhere(search, ['name', 'username', 'platform']);
-  const accounts = await listAccounts({ owner, search, searchFilter: searchBuild.where });
-  return accounts.map((account: NonNullable<Awaited<ReturnType<typeof getAccount>>>) => serializeAccount(account)!);
+export async function listAllAccountsAction({
+  owner,
+  search,
+}: { owner?: string; search?: string } = {}) {
+  const searchBuild = buildTextSearchWhere(search, [
+    "name",
+    "username",
+    "platform",
+  ]);
+  const accounts = await listAccounts({
+    owner,
+    search,
+    searchFilter: searchBuild.where,
+  });
+  return accounts.map(
+    (account: NonNullable<Awaited<ReturnType<typeof getAccount>>>) =>
+      serializeAccount(account)!,
+  );
 }
 
 /**
@@ -155,10 +184,13 @@ export async function listLocalAccountsAction() {
  * @param account The local account record, or null/undefined if none was found.
  * @returns The account with `createdOn` serialized, or null if no account was provided.
  */
-const serializeLocalAccount = (account: any) => account ? {
-  ...account,
-  createdOn: toIso(account.createdOn),
-} : null;
+const serializeLocalAccount = (account: any) =>
+  account
+    ? {
+        ...account,
+        createdOn: toIso(account.createdOn),
+      }
+    : null;
 
 /**
  * Server action to fetch a single local account by its ID.
@@ -182,41 +214,55 @@ export async function getLocalAccountAction(accountId: string) {
  * (missing ID, remote lookup failure, or local update failure).
  */
 export async function syncLocalAccountAction(accountId: string) {
-  if (!accountId) return { success: false, error: 'Account ID is required.' };
+  if (!accountId) return { success: false, error: "Account ID is required." };
 
   let remote;
   try {
     remote = await getAccountBasics({
       accountId,
-      fields: ['neupid', 'accountId', 'connectionId', 'displayName', 'displayImage', 'accountType'],
+      fields: [
+        "neupid",
+        "accountId",
+        "connectionId",
+        "displayName",
+        "displayImage",
+        "accountType",
+      ],
     });
   } catch (error) {
     void logger
-      .type('error')
+      .type("error")
       .data({
-        source: 'syncLocalAccountAction',
-        event: 'remote_account_lookup_exception',
+        source: "syncLocalAccountAction",
+        event: "remote_account_lookup_exception",
         accountId,
-        error: error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : error,
+        error:
+          error instanceof Error
+            ? { name: error.name, message: error.message, stack: error.stack }
+            : error,
       })
       .error()
       .catch(() => undefined);
-    return { success: false, error: `Remote account lookup failed: ${error instanceof Error ? error.message : 'Unknown lookup error.'}` };
+    return {
+      success: false,
+      error: `Remote account lookup failed: ${error instanceof Error ? error.message : "Unknown lookup error."}`,
+    };
   }
 
   if (!remote.ok || !remote.body.success) {
-    const remoteMessage = remote.body.error || remote.body.reason || (
-      remote.status === 401 || remote.status === 403
-        ? 'Invalid application credentials.'
+    const remoteMessage =
+      remote.body.error ||
+      remote.body.reason ||
+      (remote.status === 401 || remote.status === 403
+        ? "Invalid application credentials."
         : remote.status === 404
           ? `Remote account ${accountId} was not found.`
-          : 'The remote server returned an unsuccessful account response.'
-    );
+          : "The remote server returned an unsuccessful account response.");
     void logger
-      .type('error')
+      .type("error")
       .data({
-        source: 'syncLocalAccountAction',
-        event: 'remote_account_lookup_failed',
+        source: "syncLocalAccountAction",
+        event: "remote_account_lookup_failed",
         accountId,
         status: remote.status,
         error: remoteMessage,
@@ -233,27 +279,34 @@ export async function syncLocalAccountAction(accountId: string) {
   let account;
   try {
     account = await updateLocalAccount(accountId, {
-      connectionId: remote.body.connectionId ?? '',
-      displayName: remote.body.displayName ?? '',
-      displayImage: remote.body.displayImage ?? '',
+      connectionId: remote.body.connectionId ?? "",
+      displayName: remote.body.displayName ?? "",
+      displayImage: remote.body.displayImage ?? "",
       neupId: remote.body.neupid ?? null,
-      type: remote.body.accountType ?? 'individual',
+      type: remote.body.accountType ?? "individual",
     });
   } catch (error) {
     void logger
-      .type('error')
+      .type("error")
       .data({
-        source: 'syncLocalAccountAction',
-        event: 'local_account_update_failed',
+        source: "syncLocalAccountAction",
+        event: "local_account_update_failed",
         accountId,
-        error: error instanceof Error ? { name: error.name, message: error.message, stack: error.stack } : error,
+        error:
+          error instanceof Error
+            ? { name: error.name, message: error.message, stack: error.stack }
+            : error,
       })
       .error()
       .catch(() => undefined);
-    return { success: false, error: 'Local account update failed.' };
+    return { success: false, error: "Local account update failed." };
   }
 
-  return { success: true, account: serializeLocalAccount(account), syncedAt: new Date().toISOString() };
+  return {
+    success: true,
+    account: serializeLocalAccount(account),
+    syncedAt: new Date().toISOString(),
+  };
 }
 
 /**
@@ -274,7 +327,7 @@ export async function getAccountsByIdsAction(ids: string[]) {
   const accounts = await getAccountsByIds(ids);
   return accounts.map(
     (account: NonNullable<Awaited<ReturnType<typeof getAccount>>>) =>
-      serializeAccount(account)!
+      serializeAccount(account)!,
   );
 }
 
@@ -286,7 +339,7 @@ export async function getWhatsAppAccountsAction() {
   const accounts = await getWhatsAppAccounts();
   return accounts.map(
     (account: NonNullable<Awaited<ReturnType<typeof getAccount>>>) =>
-      serializeAccount(account)!
+      serializeAccount(account)!,
   );
 }
 
@@ -323,6 +376,104 @@ export async function createConnectedAccountAction(data: {
   const account = await createAccount({
     ...data,
     owner: authenticatedOwner,
+  });
+
+  return serializeAccount(account);
+}
+
+export async function connectWhatsAppAccountAction(data: {
+  phoneNumberId: string;
+  accessToken: string;
+  wabaId?: string;
+  embeddedSignup?: boolean;
+  businessId?: string;
+  assets?: unknown;
+}) {
+  const owner = await getAuthenticatedAccountId();
+
+  const { phoneNumberId, accessToken, wabaId } = data;
+
+  if (!phoneNumberId?.trim() || !accessToken?.trim()) {
+    throw new Error("Phone Number ID and Access Token are required.");
+  }
+
+  const graphUrl = "https://graph.facebook.com/v25.0";
+
+  const phoneParams = new URLSearchParams({
+    fields: "id,verified_name,name_status",
+  });
+
+  const phoneResponse = await fetch(
+    `${graphUrl}/${encodeURIComponent(phoneNumberId)}?${phoneParams}`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+      cache: "no-store",
+    },
+  );
+
+  if (!phoneResponse.ok) {
+    throw new Error("Meta could not verify this WhatsApp Phone Number ID.");
+  }
+
+  const phone = (await phoneResponse.json()) as {
+    id?: string;
+    verified_name?: string;
+    name_status?: "APPROVED" | "PENDING_REVIEW" | "REJECTED";
+  };
+
+  if (phone.id !== phoneNumberId || !phone.verified_name) {
+    throw new Error("Phone Number ID verification failed.");
+  }
+
+  if (wabaId) {
+    const wabaParams = new URLSearchParams({
+      fields: "id",
+    });
+
+    const wabaResponse = await fetch(
+      `${graphUrl}/${encodeURIComponent(wabaId)}/phone_numbers?${wabaParams}`,
+      {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        cache: "no-store",
+      },
+    );
+
+    if (!wabaResponse.ok) {
+      throw new Error("Meta could not verify the WhatsApp Business Account.");
+    }
+
+    const wabaData = (await wabaResponse.json()) as {
+      data?: Array<{ id?: string }>;
+    };
+
+    if (!wabaData.data?.some((number) => number.id === phoneNumberId)) {
+      throw new Error("Phone Number ID does not belong to the supplied WABA.");
+    }
+  } else if (data.embeddedSignup) {
+    throw new Error("WABA ID is required for Embedded Signup verification.");
+  }
+
+  const encryptedToken = await encrypt(accessToken);
+
+  const account = await createAccount({
+    platform: "WhatsApp",
+    platformId: phoneNumberId,
+    username: phoneNumberId,
+    name: phone.verified_name,
+    nameStatus: phone.name_status,
+    encryptedToken,
+    status: "Active",
+    owner,
+    metadata: {
+      embeddedSignup: data.embeddedSignup ?? false,
+      wabaId,
+      businessId: data.businessId,
+      assets: data.assets,
+    },
   });
 
   return serializeAccount(account);
