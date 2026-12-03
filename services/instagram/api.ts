@@ -168,9 +168,34 @@ export async function exchangeCodeForToken(code: string, redirectUri?: string): 
  * and expiration duration.
  * @throws {Error} If the token exchange request fails.
  */
-export async function exchangeForLongLivedToken(shortLivedToken: string): Promise<LongLivedTokenResponse> {
-  const params = new URLSearchParams({ grant_type: 'ig_exchange_token', client_secret: process.env.SOCIALS_INSTAGRAM_APP_SECRET!, access_token: shortLivedToken });
-  return instagramApiRequest<LongLivedTokenResponse>(`/access_token?${params}`, '');
+
+export async function exchangeForLongLivedToken(
+  shortLivedToken: string,
+): Promise<LongLivedTokenResponse> {
+  const params = new URLSearchParams({
+    grant_type: 'ig_exchange_token',
+    client_secret: process.env.SOCIALS_INSTAGRAM_APP_SECRET!,
+    access_token: shortLivedToken,
+  });
+
+  const response = await fetch(
+    `https://graph.instagram.com/access_token?${params.toString()}`,
+    {
+      method: 'GET',
+      cache: 'no-store',
+    },
+  );
+
+  const payload = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      payload?.error?.message ||
+        'Instagram long-lived token exchange failed.',
+    );
+  }
+
+  return payload as LongLivedTokenResponse;
 }
 
 /**

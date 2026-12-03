@@ -450,7 +450,7 @@ export function AddAccountForm({ embeddedSignupConfigId, oauthStatus }: AddAccou
   selectedPlatform === 'Facebook'
     ? await getFacebookAuthUrl(selectedFacebookIntents)
     : selectedPlatform === 'Instagram'
-      ? await getInstagramAuthUrl(userId)
+      ? await getInstagramAuthUrl()
       : await getLinkedInAuthUrl(userId);
       
       window.location.assign(authUrl);

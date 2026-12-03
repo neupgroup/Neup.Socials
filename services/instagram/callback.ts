@@ -1,7 +1,7 @@
 
 /**
  * @fileoverview Handles the OAuth callback from Instagram business login.
- * 
+ *
  * @module services/instagram/callback
  */
 'use server';
@@ -11,48 +11,53 @@ import {
   exchangeForLongLivedToken,
   getUserProfile,
 } from '../../services/instagram/api';
-import { validateState, encrypt } from '@neup/core/helpers/crypto';
+import { encrypt } from '@neup/core/helpers/crypto';
 import { dataStore } from '@/services/repositories';
 import { logError } from '@/services/error-logging';
+import type { ConsumedOAuthState } from '@/services/oauth/state';
 import data from '@base/data.json';
 
 /**
- * Handles the OAuth callback from Instagram. It exchanges the authorization code
- * for a long-lived access token, fetches the user's professional-account
- * profile, and stores the information securely in Postgres.
+ * Handles the Instagram OAuth callback using previously consumed,
+ * database-backed OAuth state.
  *
  * @param code - The authorization code provided by Instagram.
- * @param state - The state parameter for CSRF validation.
- * @returns An object indicating success or failure.
+ * @param consumedState - The validated OAuth state record.
  */
 export async function handleInstagramCallback(
   code: string,
-  state: string
+  consumedState: ConsumedOAuthState,
 ) {
-  let userId = 'anonymous';
+  const userId = consumedState.userId;
+
   try {
-    // 1. Validate the state parameter to prevent CSRF attacks.
-    const validationResult = await validateState(state);
-    userId = validationResult.userId;
+    if (consumedState.platform !== 'Instagram') {
+      throw new Error('Invalid OAuth platform for Instagram callback.');
+    }
+
     if (!userId) {
-      throw new Error('State validation failed: No user ID present.');
+      throw new Error('Authenticated account ID could not be resolved.');
     }
 
     const redirectUri = data.instagram.redirect_uri;
 
-    // 2. Exchange the code for a short-lived user access token.
-    const shortLivedTokenResponse = await exchangeCodeForToken(code, redirectUri);
-    
-    // 3. Exchange the short-lived token for a long-lived one.
-    const longLivedTokenResponse = await exchangeForLongLivedToken(
-      shortLivedTokenResponse.access_token
+    // 1. Exchange the authorization code for a short-lived access token.
+    const shortLivedTokenResponse = await exchangeCodeForToken(
+      code,
+      redirectUri,
     );
+
+    // 2. Exchange the short-lived token for a long-lived token.
+    const longLivedTokenResponse = await exchangeForLongLivedToken(
+      shortLivedTokenResponse.access_token,
+    );
+
     const longLivedToken = longLivedTokenResponse.access_token;
-    
-    // 4. Fetch the user's profile using the long-lived token.
+
+    // 3. Fetch the Instagram professional-account profile.
     const userProfile = await getUserProfile(longLivedToken);
 
-    // 5. Encrypt the token and store account details in Postgres.
+    // 4. Encrypt the token and save the connected account.
     const encryptedToken = await encrypt(longLivedToken);
 
     await dataStore.accounts.upsertByOwnerPlatformId({
@@ -75,21 +80,32 @@ export async function handleInstagramCallback(
       },
     });
 
-    return { success: true, message: `Instagram account @${userProfile.username} connected successfully.` };
-  } catch (error: any) {
-    console.error('Error in Instagram callback handler:', error);
-    
+    return {
+      success: true,
+      message: `Instagram account @${userProfile.username} connected successfully.`,
+    };
+  } catch (error) {
+    const errorMessage =
+      error instanceof Error
+        ? error.message
+        : 'An unknown error occurred during the Instagram callback.';
+
+    console.error('Error in Instagram callback handler:', errorMessage);
+
     await logError({
-        process: 'handleInstagramCallback',
-        location: 'Instagram Callback Handler',
-        errorMessage: error.message,
-        user: userId,
-        context: {
-            step: 'Instagram OAuth Callback Processing',
-            state,
-        },
+      process: 'handleInstagramCallback',
+      location: 'Instagram Callback Handler',
+      errorMessage,
+      user: userId,
+      context: {
+        step: 'Instagram OAuth Callback Processing',
+        platform: 'Instagram',
+      },
     });
-    
-    return { success: false, error: error.message || 'An unknown error occurred during the Instagram callback.' };
+
+    return {
+      success: false,
+      error: errorMessage,
+    };
   }
 }

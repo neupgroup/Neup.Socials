@@ -151,49 +151,36 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // Temporary legacy compatibility for Instagram.
-  // Remove this after Instagram has migrated to the new OAuth state system.
-  let legacyPlatform: string | null = null;
+    // Instagram: consume the new opaque state atomically.
+    const instagramState = await consumeOAuthState(state, 'Instagram');
 
-  try {
-    const decoded = JSON.parse(
-      Buffer.from(state, 'base64').toString('utf8'),
-    ) as {
-      platform?: string;
-    };
+    if (instagramState) {
+      const result = await handleInstagramCallback(code, instagramState);
 
-    legacyPlatform = decoded.platform ?? null;
-  } catch {
-    legacyPlatform = null;
-  }
+      if (result.success) {
+        return NextResponse.redirect(
+          Link.takesTo(
+            '/bridge/success?status=success&platform=Instagram',
+          ).get(),
+        );
+      }
 
-  if (legacyPlatform === 'Instagram') {
-    const result = await handleInstagramCallback(code, state);
-
-    if (result.success) {
       return NextResponse.redirect(
         Link.takesTo(
-          '/bridge/success?status=success&platform=Instagram',
+          `/bridge/success?error=${encodeURIComponent(
+            result.error ?? 'callback-failed',
+          )}&platform=Instagram`,
         ).get(),
       );
     }
 
+    await logError({
+      process: 'Meta OAuth Callback',
+      location: 'GET /bridge/callback.v1/auth.meta',
+      errorMessage: 'Invalid, expired, reused, or unsupported OAuth state.',
+    });
+
     return NextResponse.redirect(
-      Link.takesTo(
-        `/bridge/success?error=${encodeURIComponent(
-          result.error ?? 'callback-failed',
-        )}&platform=Instagram`,
-      ).get(),
+      Link.takesTo('/accounts/add?error=invalid-callback').get(),
     );
   }
-
-  await logError({
-    process: 'Meta OAuth Callback',
-    location: 'GET /bridge/callback.v1/auth.meta',
-    errorMessage: 'Invalid, expired, reused, or unsupported OAuth state.',
-  });
-
-  return NextResponse.redirect(
-    Link.takesTo('/accounts/add?error=invalid-callback').get(),
-  );
-}
