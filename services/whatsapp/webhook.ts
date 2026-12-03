@@ -5,15 +5,22 @@
  * Validates incoming webhook payloads, dispatches supported events to their
  * respective service handlers, and records event-processing errors through
  * the centralized error logging service.
- * 
+ *
  * @module services/whatsapp/webhook
  */
 
-'use server';
+"use server";
 
-import { logError } from '@/services/error-logging';
-import { handleWhatsAppAccountAlerts, handleWhatsAppAccountReviewUpdate, handleWhatsAppAccountSettingsUpdate } from '@/services/whatsapp/webhook.account-update';
-import { handleWhatsAppCalls, handleWhatsAppMessages } from '@/services/whatsapp/webhook.get-messages';
+import { logError } from "@/services/error-logging";
+import {
+  handleWhatsAppAccountAlerts,
+  handleWhatsAppAccountReviewUpdate,
+  handleWhatsAppAccountSettingsUpdate,
+} from "@/services/whatsapp/webhook.account-update";
+import {
+  handleWhatsAppCalls,
+  handleWhatsAppMessages,
+} from "@/services/whatsapp/webhook.get-messages";
 
 /**
  * Processes the incoming webhook payload from WhatsApp.
@@ -38,55 +45,92 @@ import { handleWhatsAppCalls, handleWhatsAppMessages } from '@/services/whatsapp
  * @returns A promise that resolves after webhook processing completes
  * or the payload is skipped.
  */
-export async function processWhatsAppWebhook(payload: any) {
-    console.log('⚡ [Service] Starting webhook processing...');
+export async function processWhatsAppWebhook(payload: unknown) {
+  console.log("⚡ [Service] Starting webhook processing...");
 
-    if (payload.object !== 'whatsapp_business_account') {
-        console.log('⚠️ [Service] Webhook is not from a WhatsApp Business Account, skipping.');
-        return;
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    !("object" in payload) ||
+    payload.object !== "whatsapp_business_account"
+  ) {
+    console.log(
+      "[Service] Webhook is not from a WhatsApp Business Account, skipping.",
+    );
+    return;
+  }
+
+  if (
+    !("entry" in payload) ||
+    !Array.isArray(payload.entry) ||
+    payload.entry.length === 0
+  ) {
+    console.log("[Service] Payload entry matches no expected format.");
+    return;
+  }
+
+  for (const entry of payload.entry) {
+    if (
+      typeof entry !== "object" ||
+      entry === null ||
+      !("changes" in entry) ||
+      !Array.isArray(entry.changes)
+    ) {
+      console.warn("[Service] Skipping malformed webhook entry.");
+      continue;
     }
 
-    if (!payload.entry || !payload.entry.length) {
-        console.log('⚠️ [Service] Payload entry matches no expected format.');
-        return;
-    }
+    for (const change of entry.changes) {
+      if (
+        typeof change !== "object" ||
+        change === null ||
+        !("field" in change) ||
+        typeof change.field !== "string" ||
+        !("value" in change)
+      ) {
+        console.warn("[Service] Skipping malformed webhook change.");
+        continue;
+      }
+      const field = change.field;
+      const value = change.value;
 
-    for (const entry of payload.entry) {
-        for (const change of entry.changes) {
-            const field = change.field;
-            const value = change.value;
+      console.log(`Processing field: ${field}`);
 
-            console.log(`Processing field: ${field}`);
-
-            try {
-                switch (field) {
-                    case 'messages':
-                        await handleWhatsAppMessages(value);
-                        break;
-                    case 'calls':
-                        await handleWhatsAppCalls(value);
-                        break;
-                    case 'account_alerts':
-                        await handleWhatsAppAccountAlerts(value);
-                        break;
-                    case 'account_review_update':
-                        await handleWhatsAppAccountReviewUpdate(value);
-                        break;
-                    case 'account_settings_update':
-                        await handleWhatsAppAccountSettingsUpdate(value);
-                        break;
-                    default:
-                        console.log(`⚠️ [Service] Unhandled field: ${field}`);
-                }
-            } catch (error: any) {
-                console.error(`❌ [Service] Error processing field ${field}:`, error);
-                await logError({
-                    process: 'processWhatsAppWebhook',
-                    location: 'Inbox Service',
-                    errorMessage: error.message,
-                    context: { field, value: JSON.stringify(value) }
-                });
-            }
+      try {
+        switch (field) {
+          case "messages":
+            await handleWhatsAppMessages(value);
+            break;
+          case "calls":
+            await handleWhatsAppCalls(value);
+            break;
+          case "account_alerts":
+            await handleWhatsAppAccountAlerts(value);
+            break;
+          case "account_review_update":
+            await handleWhatsAppAccountReviewUpdate(value);
+            break;
+          case "account_settings_update":
+            await handleWhatsAppAccountSettingsUpdate(value);
+            break;
+          default:
+            console.log(`[Service] Unhandled field: ${field}`);
         }
+      } catch (error: unknown) {
+        const errorMessage =
+          error instanceof Error
+            ? error.message
+            : "Unknown WhatsApp webhook processing error";
+
+        console.error(`[Service] Error processing field ${field}`);
+
+        await logError({
+          process: "processWhatsAppWebhook",
+          location: "Inbox Service",
+          errorMessage,
+          context: { field },
+        });
+      }
     }
+  }
 }
