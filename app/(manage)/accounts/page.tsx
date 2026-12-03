@@ -87,7 +87,7 @@ export default function AccountsPage() {
 
     try {
       const skip = loadMore ? accounts.length : 0;
-      const result = await listAccountsAction({ owner, search, skip });
+      const result = await listAccountsAction({ search, skip });
       const newAccounts = result.items.map(
         (data: Awaited<ReturnType<typeof listAccountsAction>>['items'][number]) => {
           return {

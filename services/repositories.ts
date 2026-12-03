@@ -52,7 +52,13 @@ const byId = (id: string) => ({ where: { id } });
  * @param args.search - Free-text search term.
  */
 const accountWhere = (args: any = {}) => ({
-  ...(args.owner ? { owner: args.owner } : {}),
+  ...(args.owner
+    ? {
+        owner: Array.isArray(args.owner)
+          ? { in: args.owner }
+          : args.owner,
+      }
+    : {}),
   ...(args.searchFilter ?? (args.search ? {
     OR: ['name', 'username', 'platform'].map((field) => ({ [field]: { contains: args.search, mode: 'insensitive' } })),
   } : {})),

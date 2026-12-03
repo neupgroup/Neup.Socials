@@ -103,11 +103,16 @@ export async function ensureCurrentAccountAction() {
  * @returns An object with `items` (the serialized accounts for this page, up to
  * PAGE_SIZE) and `hasMore` (true if more accounts exist beyond this page).
  */
-export async function listAccountsAction({ owner, search, skip = 0 }: {
-  owner?: string;
+export async function listAccountsAction({ search, skip = 0 }: {
   search?: string;
   skip?: number;
 }) {
+  const accountId = await getAuthenticatedAccountId();
+  const currentAccount = await ensureCurrentAccountAction();
+
+  const owner = [accountId, currentAccount?.neupId].filter(
+    (value): value is string => Boolean(value)
+  );
   const searchBuild = buildTextSearchWhere(search, ['name', 'username', 'platform']);
   const [accounts, total] = await Promise.all([
     listAccounts({ owner, search, searchFilter: searchBuild.where, skip, take: PAGE_SIZE }),
