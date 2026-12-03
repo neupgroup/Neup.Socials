@@ -158,7 +158,11 @@ export function AddAccountForm({ embeddedSignupConfigId, oauthStatus }: AddAccou
     if (selectedPlatform !== 'WhatsApp' || whatsappConnectMode !== 'embedded') return;
 
     const handler = (event: MessageEvent) => {
-      const isFacebookOrigin = event.origin.endsWith('facebook.com');
+      const isFacebookOrigin = [
+        'https://www.facebook.com',
+        'https://web.facebook.com',
+        'https://business.facebook.com',
+      ].includes(event.origin);
       const isAppOrigin = event.origin === window.location.origin;
       if (!isFacebookOrigin && !isAppOrigin) return;
 

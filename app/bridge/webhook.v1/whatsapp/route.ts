@@ -2,32 +2,79 @@
 import { NextResponse } from 'next/server';
 import { processWhatsAppWebhook } from '@/services/whatsapp/webhook';
 import { logError } from '@/services/error-logging';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
-export async function POST(request: Request) {
-    console.log('📥 [Webhook] POST request received at /bridge/webhook.v1/whatsapp');
+function verifyWhatsAppWebhookSignature(
+    rawBody: string,
+    signature: string | null
+  ): boolean {
+    const appSecret = process.env.SOCIALS_FACEBOOK_APP_SECRET;
 
+    if (!appSecret || !signature) {
+      return false;
+    }
+
+    const expectedSignature =
+      'sha256=' +
+      createHmac('sha256', appSecret)
+        .update(rawBody, 'utf8')
+        .digest('hex');
+
+    const signatureBuffer = Buffer.from(signature, 'utf8');
+    const expectedBuffer = Buffer.from(expectedSignature, 'utf8');
+
+    if (signatureBuffer.length !== expectedBuffer.length) {
+      return false;
+    }
+
+    return timingSafeEqual(signatureBuffer, expectedBuffer);
+  }
+
+
+  export async function POST(request: Request) {
     try {
-        const body = await request.json();
-        console.log('📦 [Webhook] Payload:', JSON.stringify(body, null, 2));
+        const rawBody = await request.text();
+        const signature = request.headers.get('x-hub-signature-256');
 
-        // Process the incoming message(s)
-        console.log('🔄 [Webhook] Processing payload...');
+        if (!verifyWhatsAppWebhookSignature(rawBody, signature)) {
+            console.warn('[Webhook] Invalid WhatsApp webhook signature');
+
+            return NextResponse.json(
+                { error: 'Invalid webhook signature' },
+                { status: 401 }
+            );
+        }
+
+        const body = JSON.parse(rawBody);
+
         await processWhatsAppWebhook(body);
-        console.log('✅ [Webhook] Processing complete');
 
-        return NextResponse.json({ status: 'success', message: 'Webhook received and processed' });
+        return NextResponse.json({
+            status: 'success',
+            message: 'Webhook received and processed',
+        });
 
-    } catch (error: any) {
-        console.error('❌ [Webhook] Error processing request:', error);
+    } catch (error: unknown) {
+        const errorMessage =
+            error instanceof Error
+                ? error.message
+                : 'Unknown webhook processing error';
+
+        console.error('[Webhook] Error processing request');
+
         await logError({
             process: 'whatsapp-webhook-post',
             location: 'Webhook Handler',
-            errorMessage: error.message,
-            context: { error: error.toString() }
+            errorMessage,
         });
-        return new NextResponse('Error processing request', { status: 500 });
+
+        return new NextResponse(
+            'Error processing request',
+            { status: 500 }
+        );
     }
 }
+
 
 export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
