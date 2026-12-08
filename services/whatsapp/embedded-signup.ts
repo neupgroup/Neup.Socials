@@ -8,7 +8,15 @@
 
 'use server';
 
+import {
+  getWhatsAppGraphApiBaseUrl,
+  parseWhatsAppGraphApiResponse,
+  getWhatsAppGraphApiErrorMessage,
+} from '@/services/whatsapp/graph-api';
+
 import { logError } from '@/services/error-logging';
+import { createOAuthState, consumeOAuthState } from '@/services/oauth/state';
+import { getAuthenticatedAccountId } from '@/services/oauth/session';
 
 /**
  * Represents the standardized result of a WhatsApp server action.
@@ -24,8 +32,75 @@ type ActionResult = {
 };
 
 /** The versioned Meta Graph API base URL used by Embedded Signup actions. */
-const GRAPH_BASE_URL = 'https://graph.facebook.com/v25.0';
+const GRAPH_BASE_URL = getWhatsAppGraphApiBaseUrl('v25.0');
+export async function createWhatsAppEmbeddedSignupStateAction(): Promise<
+  ActionResult
+> {
+  try {
+    const state = await createOAuthState('WhatsApp');
 
+    return {
+      success: true,
+      data: { state },
+    };
+  } catch (error) {
+    await logError({
+      process: 'createWhatsAppEmbeddedSignupStateAction',
+      location: 'WhatsApp Actions',
+      errorMessage: toErrorMessage(error),
+    });
+
+    return {
+      success: false,
+      error: 'Failed to initialize WhatsApp signup.',
+    };
+  }
+}
+
+/**
+ * Validates and consumes the one-time OAuth state for WhatsApp Embedded Signup.
+ * The state is bound to the currently authenticated account and cannot be reused.
+ */
+export async function validateWhatsAppEmbeddedSignupStateAction({
+  state,
+}: {
+  state: string;
+}): Promise<ActionResult> {
+  if (typeof state !== 'string' || !state.trim()) {
+    return {
+      success: false,
+      error: 'Missing WhatsApp signup state.',
+    };
+  }
+
+  try {
+    const authenticatedUserId = await getAuthenticatedAccountId();
+    const consumedState = await consumeOAuthState(state, 'WhatsApp');
+
+    if (
+      !consumedState ||
+      consumedState.userId !== authenticatedUserId
+    ) {
+      return {
+        success: false,
+        error: 'Invalid, expired, or already-used WhatsApp signup state.',
+      };
+    }
+
+    return { success: true };
+  } catch (error) {
+    await logError({
+      process: 'validateWhatsAppEmbeddedSignupStateAction',
+      location: 'WhatsApp Actions',
+      errorMessage: toErrorMessage(error),
+    });
+
+    return {
+      success: false,
+      error: 'WhatsApp signup state validation failed.',
+    };
+  }
+}
 /**
  * Resolves the access token used to authenticate WhatsApp API requests.
  *
@@ -94,12 +169,12 @@ export async function addPreverifiedWhatsAppNumberAction({
       body: JSON.stringify({ phone_number: phoneNumber }),
     });
 
-    const data = await response.json().catch(() => null);
+    const data = await parseWhatsAppGraphApiResponse(response);
 
     if (!response.ok) {
       return {
         success: false,
-        error: (data as { error?: { message?: string } })?.error?.message || 'WhatsApp API request failed.',
+        error: getWhatsAppGraphApiErrorMessage(data, 'WhatsApp API request failed.'),
         data,
       };
     }
@@ -161,12 +236,12 @@ export async function exchangeWhatsAppAccessTokenAction({
       }),
     });
 
-    const data = await response.json().catch(() => null);
+    const data = await parseWhatsAppGraphApiResponse(response);
 
     if (!response.ok) {
       return {
         success: false,
-        error: (data as { error?: { message?: string } })?.error?.message || 'Token exchange failed.',
+        error: getWhatsAppGraphApiErrorMessage(data, 'Token exchange failed.'),
         data,
       };
     }
@@ -235,12 +310,12 @@ export async function requestPreverifiedWhatsAppNumberCodeAction({
       },
     });
 
-    const data = await response.json().catch(() => null);
+    const data = await parseWhatsAppGraphApiResponse(response);
 
     if (!response.ok) {
       return {
         success: false,
-        error: (data as { error?: { message?: string } })?.error?.message || 'Failed to request verification code.',
+        error: getWhatsAppGraphApiErrorMessage(data, 'Failed to request verification code.'),
         data,
       };
     }
@@ -298,12 +373,12 @@ export async function verifyPreverifiedWhatsAppNumberCodeAction({
       },
     });
 
-    const data = await response.json().catch(() => null);
+    const data = await parseWhatsAppGraphApiResponse(response);
 
     if (!response.ok) {
       return {
         success: false,
-        error: (data as { error?: { message?: string } })?.error?.message || 'Failed to verify pre-verified number.',
+        error: getWhatsAppGraphApiErrorMessage(data, 'Failed to verify pre-verified number.'),
         data,
       };
     }
@@ -367,12 +442,12 @@ export async function listPreverifiedWhatsAppNumbersAction({
       },
     });
 
-    const data = await response.json().catch(() => null);
+    const data = await parseWhatsAppGraphApiResponse(response);
 
     if (!response.ok) {
       return {
         success: false,
-        error: (data as { error?: { message?: string } })?.error?.message || 'Failed to load pre-verified numbers.',
+        error: getWhatsAppGraphApiErrorMessage(data, 'Failed to load pre-verified numbers.'),
         data,
       };
     }

@@ -44,6 +44,8 @@ import {
 } from "@/services/accounts/actions";
 import {
   addPreverifiedWhatsAppNumberAction,
+  createWhatsAppEmbeddedSignupStateAction,
+  validateWhatsAppEmbeddedSignupStateAction,
   exchangeWhatsAppAccessTokenAction,
   logWhatsAppEmbeddedSignupErrorAction,
 } from "@/services/whatsapp/embedded-signup";
@@ -188,6 +190,7 @@ export function AddAccountForm({
   const [embeddedSignupPhoneNumberId, setEmbeddedSignupPhoneNumberId] =
     React.useState("");
   const [embeddedSignupCode, setEmbeddedSignupCode] = React.useState("");
+  const [embeddedSignupState, setEmbeddedSignupState] = React.useState("");
   const [embeddedSignupBusinessId, setEmbeddedSignupBusinessId] =
     React.useState("");
   const [embeddedSignupAssetIds, setEmbeddedSignupAssetIds] = React.useState<{
@@ -223,6 +226,7 @@ export function AddAccountForm({
       setEmbeddedSignupWabaId("");
       setEmbeddedSignupPhoneNumberId("");
       setEmbeddedSignupCode("");
+      setEmbeddedSignupState("");
       setEmbeddedSignupBusinessId("");
       setEmbeddedSignupAssetIds(null);
       embeddedSignupInFlight.current = false;
@@ -407,13 +411,37 @@ export function AddAccountForm({
   }, [selectedPlatform, toast, whatsappConnectMode]);
 
   const finalizeEmbeddedSignup = React.useCallback(
-    async (code: string, phoneNumberId: string, wabaId?: string) => {
+    async (
+      code: string,
+      phoneNumberId: string,
+      state: string,
+      wabaId?: string,
+    ) => {
       if (embeddedSignupInFlight.current) return;
+      if (!state) {
+        toast({
+          title: "Embedded signup failed",
+          description: "Missing signup state. Please restart the connection.",
+          variant: "destructive",
+        });
+        setIsEmbeddedProcessing(false);
+        return;
+      }
       embeddedSignupInFlight.current = true;
       setIsEmbeddedSubmitting(true);
       setIsEmbeddedProcessing(true);
 
       try {
+        const stateResult = await validateWhatsAppEmbeddedSignupStateAction({
+          state,
+        });
+
+        if (!stateResult.success) {
+          throw new Error(
+            stateResult.error || "Signup state validation failed.",
+          );
+        }
+
         const tokenResult = await exchangeWhatsAppAccessTokenAction({
           code,
           redirectUri: embeddedSignupRedirectUri,
@@ -465,21 +493,28 @@ export function AddAccountForm({
 
   React.useEffect(() => {
     if (whatsappConnectMode !== "embedded") return;
-    if (!embeddedSignupCode || !embeddedSignupPhoneNumberId) return;
+    if (
+      !embeddedSignupCode ||
+      !embeddedSignupPhoneNumberId ||
+      !embeddedSignupState
+    )
+      return;
     void finalizeEmbeddedSignup(
       embeddedSignupCode,
       embeddedSignupPhoneNumberId,
+      embeddedSignupState,
       embeddedSignupWabaId || undefined,
     );
   }, [
     embeddedSignupCode,
     embeddedSignupPhoneNumberId,
+    embeddedSignupState,
     embeddedSignupWabaId,
     finalizeEmbeddedSignup,
     whatsappConnectMode,
   ]);
 
-  const handleWhatsAppEmbeddedSignup = () => {
+  const handleWhatsAppEmbeddedSignup = async () => {
     if (!embeddedSignupConfigId) {
       toast({
         title: "Embedded signup unavailable",
@@ -507,8 +542,27 @@ export function AddAccountForm({
     }
 
     setIsEmbeddedProcessing(true);
-    win.FB.login(
-      (response: any) => {
+    setEmbeddedSignupCode("");
+    setEmbeddedSignupState("");
+
+    try {
+      const stateResult = await createWhatsAppEmbeddedSignupStateAction();
+
+      if (!stateResult.success) {
+        throw new Error(
+          stateResult.error || "Failed to initialize WhatsApp signup.",
+        );
+      }
+
+      const state = (stateResult.data as { state?: unknown })?.state;
+      if (typeof state !== "string" || !state) {
+        throw new Error("The server did not return a valid signup state.");
+      }
+
+      setEmbeddedSignupState(state);
+
+      win.FB.login(
+        (response: any) => {
         const code = response?.authResponse?.code;
         if (code) {
           setEmbeddedSignupCode(code);
@@ -522,13 +576,21 @@ export function AddAccountForm({
           variant: "destructive",
         });
       },
-      {
-        config_id: embeddedSignupConfigId,
-        response_type: "code",
-        override_default_response_type: true,
-        extras: { version: "v4" },
-      },
-    );
+        {
+          config_id: embeddedSignupConfigId,
+          response_type: "code",
+          override_default_response_type: true,
+          extras: { version: "v4" },
+        },
+      );
+    } catch (error: any) {
+      setIsEmbeddedProcessing(false);
+      toast({
+        title: "Embedded signup could not start",
+        description: error?.message || "Please try again.",
+        variant: "destructive",
+      });
+    }
   };
 
   const handlePreverifiedNumberAdd = async () => {

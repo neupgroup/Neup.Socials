@@ -389,26 +389,34 @@ export async function connectWhatsAppAccountAction(data: {
   businessId?: string;
   assets?: unknown;
 }) {
+  // Always derive the account owner from the authenticated server session.
   const owner = await getAuthenticatedAccountId();
 
-  const { phoneNumberId, accessToken, wabaId } = data;
+  const phoneNumberId = data.phoneNumberId?.trim();
+  const accessToken = data.accessToken?.trim();
+  const wabaId = data.wabaId?.trim();
 
-  if (!phoneNumberId?.trim() || !accessToken?.trim()) {
+  if (!phoneNumberId || !accessToken) {
     throw new Error("Phone Number ID and Access Token are required.");
   }
 
-  const graphUrl = "https://graph.facebook.com/v25.0";
+  if (data.embeddedSignup && !wabaId) {
+    throw new Error("WABA ID is required for Embedded Signup verification.");
+  }
 
+  const graphUrl = "https://graph.facebook.com/v25.0";
+  const authorizationHeaders = {
+    Authorization: `Bearer ${accessToken}`,
+  };
+
+  // Confirm that the supplied token can access this phone-number asset.
   const phoneParams = new URLSearchParams({
     fields: "id,verified_name,name_status",
   });
-
   const phoneResponse = await fetch(
     `${graphUrl}/${encodeURIComponent(phoneNumberId)}?${phoneParams}`,
     {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
+      headers: authorizationHeaders,
       cache: "no-store",
     },
   );
@@ -423,21 +431,17 @@ export async function connectWhatsAppAccountAction(data: {
     name_status?: "APPROVED" | "PENDING_REVIEW" | "REJECTED";
   };
 
-  if (phone.id !== phoneNumberId || !phone.verified_name) {
+  if (phone.id !== phoneNumberId || !phone.verified_name?.trim()) {
     throw new Error("Phone Number ID verification failed.");
   }
 
   if (wabaId) {
-    const wabaParams = new URLSearchParams({
-      fields: "id",
-    });
-
+    // Confirm token access to the WABA and that the phone number is listed
+    // among that WABA's phone-number assets.
     const wabaResponse = await fetch(
-      `${graphUrl}/${encodeURIComponent(wabaId)}/phone_numbers?${wabaParams}`,
+      `${graphUrl}/${encodeURIComponent(wabaId)}?fields=id`,
       {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
+        headers: authorizationHeaders,
         cache: "no-store",
       },
     );
@@ -446,15 +450,35 @@ export async function connectWhatsAppAccountAction(data: {
       throw new Error("Meta could not verify the WhatsApp Business Account.");
     }
 
-    const wabaData = (await wabaResponse.json()) as {
+    const waba = (await wabaResponse.json()) as { id?: string };
+    if (waba.id !== wabaId) {
+      throw new Error("WhatsApp Business Account ID verification failed.");
+    }
+
+    const phoneNumbersParams = new URLSearchParams({ fields: "id" });
+    const phoneNumbersResponse = await fetch(
+      `${graphUrl}/${encodeURIComponent(wabaId)}/phone_numbers?${phoneNumbersParams}`,
+      {
+        headers: authorizationHeaders,
+        cache: "no-store",
+      },
+    );
+
+    if (!phoneNumbersResponse.ok) {
+      throw new Error("Meta could not verify the WABA's phone numbers.");
+    }
+
+    const phoneNumbersData = (await phoneNumbersResponse.json()) as {
       data?: Array<{ id?: string }>;
     };
 
-    if (!wabaData.data?.some((number) => number.id === phoneNumberId)) {
+    if (
+      !phoneNumbersData.data?.some(
+        (number) => number.id === phoneNumberId,
+      )
+    ) {
       throw new Error("Phone Number ID does not belong to the supplied WABA.");
     }
-  } else if (data.embeddedSignup) {
-    throw new Error("WABA ID is required for Embedded Signup verification.");
   }
 
   const encryptedToken = await encrypt(accessToken);
@@ -463,14 +487,14 @@ export async function connectWhatsAppAccountAction(data: {
     platform: "WhatsApp",
     platformId: phoneNumberId,
     username: phoneNumberId,
-    name: phone.verified_name,
+    name: phone.verified_name.trim(),
     nameStatus: phone.name_status,
     encryptedToken,
     status: "Active",
     owner,
     metadata: {
       embeddedSignup: data.embeddedSignup ?? false,
-      wabaId,
+      wabaId: wabaId || undefined,
       businessId: data.businessId,
       assets: data.assets,
     },
