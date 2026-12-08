@@ -1,24 +1,17 @@
 /**
  * @fileoverview Provides functionality for retrieving WhatsApp Business
  * phone number display names and verification statuses through the Meta Graph API.
- * 
+ *
  * @module services/whatsapp/api.get-account-name
  */
 
 'use server';
 
-/**
- * Represents an error response returned by the WhatsApp Graph API.
- */
-type ErrorResponse = {
-  error: {
-    message: string;
-    type: string;
-    code: number;
-    error_subcode?: number;
-    fbtrace_id: string;
-  };
-};
+import {
+  getWhatsAppGraphApiBaseUrl,
+  parseWhatsAppGraphApiResponse,
+  getWhatsAppGraphApiErrorMessage,
+} from '@/services/whatsapp/graph-api';
 
 /**
  * Represents the display name and name approval status of a WhatsApp
@@ -34,7 +27,7 @@ type AccountNameResponse = {
 const API_VERSION = 'v20.0';
 
 /** The base URL for versioned Meta Graph API requests. */
-const GRAPH_API_BASE_URL = `https://graph.facebook.com/${API_VERSION}`;
+const GRAPH_API_BASE_URL = getWhatsAppGraphApiBaseUrl(API_VERSION);
 
 /**
  * Parses and validates a WhatsApp Graph API response.
@@ -47,17 +40,28 @@ const GRAPH_API_BASE_URL = `https://graph.facebook.com/${API_VERSION}`;
  * @throws {Error} When the API request is unsuccessful or response parsing fails.
  */
 async function handleApiResponse<T>(res: Response): Promise<T> {
-  const json = await res.json();
+  const json = await parseWhatsAppGraphApiResponse<T>(res);
+
   if (!res.ok) {
-    const error = json as ErrorResponse;
-    console.error('WhatsApp API Error:', error);
-    throw new Error(error.error?.message || 'An unknown WhatsApp API error occurred.');
+    console.error('WhatsApp API Error:', json);
+    throw new Error(
+      getWhatsAppGraphApiErrorMessage(
+        json,
+        'An unknown WhatsApp API error occurred.'
+      )
+    );
   }
-  return json as T;
+
+  if (json === null) {
+    throw new Error('Failed to parse WhatsApp API response.');
+  }
+
+  return json;
 }
 
 /**
  * Fetches the display name and status for a given WhatsApp Business Phone Number ID.
+ *
  * @param phoneNumberId The ID of the phone number.
  * @param accessToken The access token associated with the WhatsApp Business Account.
  * @returns An object with the verified_name and name_status.
@@ -72,6 +76,9 @@ export async function getWhatsAppAccountName(
     access_token: accessToken,
   });
 
-  const res = await fetch(`${GRAPH_API_BASE_URL}/${phoneNumberId}?${params.toString()}`);
+  const res = await fetch(
+    `${GRAPH_API_BASE_URL}/${phoneNumberId}?${params.toString()}`
+  );
+
   return handleApiResponse<AccountNameResponse>(res);
 }

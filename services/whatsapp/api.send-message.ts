@@ -1,24 +1,17 @@
 /**
  * @fileoverview Provides functionality for sending WhatsApp text messages
  * through the Meta Graph API and handling messaging API responses.
- * 
+ *
  * @module services/whatsapp/api.send-message
  */
 
 'use server';
 
-/**
- * Represents an error response returned by the WhatsApp Graph API.
- */
-type ErrorResponse = {
-  error: {
-    message: string;
-    type: string;
-    code: number;
-    error_subcode?: number;
-    fbtrace_id: string;
-  };
-};
+import {
+  getWhatsAppGraphApiBaseUrl,
+  parseWhatsAppGraphApiResponse,
+  getWhatsAppGraphApiErrorMessage,
+} from '@/services/whatsapp/graph-api';
 
 /**
  * Represents a successful WhatsApp message submission response,
@@ -39,7 +32,7 @@ type SendMessageResponse = {
 const API_VERSION = 'v20.0';
 
 /** The base URL for versioned Meta Graph API requests. */
-const GRAPH_API_BASE_URL = `https://graph.facebook.com/${API_VERSION}`;
+const GRAPH_API_BASE_URL = getWhatsAppGraphApiBaseUrl(API_VERSION);
 
 /**
  * Parses and validates a WhatsApp messaging API response.
@@ -52,17 +45,28 @@ const GRAPH_API_BASE_URL = `https://graph.facebook.com/${API_VERSION}`;
  * @throws {Error} When the API request is unsuccessful or response parsing fails.
  */
 async function handleApiResponse<T>(res: Response): Promise<T> {
-  const json = await res.json();
+  const json = await parseWhatsAppGraphApiResponse<T>(res);
+
   if (!res.ok) {
-    const error = json as ErrorResponse;
-    console.error('WhatsApp API Error:', error);
-    throw new Error(error.error?.message || 'An unknown WhatsApp API error occurred.');
+    console.error('WhatsApp API Error:', json);
+    throw new Error(
+      getWhatsAppGraphApiErrorMessage(
+        json,
+        'An unknown WhatsApp API error occurred.'
+      )
+    );
   }
-  return json as T;
+
+  if (json === null) {
+    throw new Error('Failed to parse WhatsApp API response.');
+  }
+
+  return json;
 }
 
 /**
  * Sends a text message to a WhatsApp user.
+ *
  * @param accessToken The WhatsApp Business access token.
  * @param phoneNumberId The ID of the phone number sending the message.
  * @param recipientPhoneNumber The recipient's phone number.
