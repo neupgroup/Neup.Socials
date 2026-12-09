@@ -148,12 +148,19 @@ async function processFacebookWebhookByType(
  * @returns An array of matching connected accounts, or an empty array
  * if the page ID is missing or no matching accounts exist.
  */
-async function getFacebookAccountsByPageId(pageId: string) {
+type FacebookConnectedAccount = {
+    id: string;
+    encryptedToken: string | null;
+};
+
+async function getFacebookAccountsByPageId(
+    pageId: string
+): Promise<FacebookConnectedAccount[]> {
     if (!pageId) {
         return [];
     }
 
-    return dataStore.accounts.findByPlatformPlatformId({
+    return dataStore.accounts.findManyByPlatformPlatformId({
         platform: 'Facebook',
         platformId: pageId,
     });
@@ -538,7 +545,7 @@ async function handleFeedCommentChange(pageId: string, change: any) {
  */
 async function handleChangeEvent(pageId: string, change: any) {
     try {
-        console.log('📝 [Service] Processing change event:', change);
+        console.log('📝 [Service] Processing change event:', { pageId, field: change?.field });
 
         const field = change?.field;
 
