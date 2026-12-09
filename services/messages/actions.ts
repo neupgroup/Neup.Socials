@@ -52,7 +52,7 @@ const serializeMessage = (message: Awaited<ReturnType<typeof findMessageByPlatfo
  *
  * @param params - The outgoing message details.
  * @param params.conversationId - Optional id of an existing conversation.
- * @param params.channelId - Id of the sending channel (stored as the message sender).
+ * @param params.channelId - Id of the sending channel, stored in platformInfo.sender.
  * @param params.contactId - Id of the recipient contact (e.g. phone number or PSID).
  * @param params.contactName - Display name of the contact.
  * @param params.platform - Platform the message was sent on (e.g. `'facebook'`).
@@ -72,7 +72,19 @@ export async function recordOutgoingMessageAction({ conversationId, channelId, c
   } else {
     conversation = await updateConversation(conversation.id, { contactName, lastMessage: text, lastMessageAt: new Date(), unread: false, avatar: avatar ?? conversation.avatar });
   }
-  const message = await createMessage({ conversationId: conversation.id, platform, content: text, senderId: channelId, direction: 'sent', messageTime: new Date(), platformMessageId, platformInfo: { sender: channelId, receiver: contactId } });
+  const message = await createMessage({
+    conversationId: conversation.id,
+    platform,
+    content: text,
+    senderId: null,
+    direction: 'sent',
+    messageTime: new Date(),
+    platformMessageId,
+    platformInfo: {
+      sender: channelId,
+      receiver: contactId,
+    },
+  });
   if (platformMessageId) {
     await upsertCachedMessage({ conversationId: conversation.id, platform, platformMessageId, text, sender: channelId, timestamp: new Date(), direction: 'sent' });
   }
