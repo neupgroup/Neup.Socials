@@ -130,6 +130,10 @@ export async function processWhatsAppWebhook(payload: unknown) {
           errorMessage,
           context: { field },
         });
+
+        if (field === "messages") {
+          throw error;
+        }
       }
     }
   }

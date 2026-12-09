@@ -181,7 +181,70 @@ async function saveMessageToConversation(context: MessageContext) {
   );
 }
 
+async function updateWhatsAppMessageStatus(statusEvent: any) {
+  const { id, status, timestamp, errors } = statusEvent;
+
+  if (!id || !['sent', 'delivered', 'read', 'failed'].includes(status)) {
+    console.warn('[WhatsApp Webhook] Skipping invalid message status event.');
+    return;
+  }
+
+  const message = await dataStore.messages.findByPlatformMessageId(id);
+
+  if (!message) {
+    throw new Error(
+      `WhatsApp status ${status} arrived before outgoing message ${id} was found.`
+    );
+  }
+
+  if (message.platform !== 'WhatsApp' || message.direction !== 'sent') {
+    console.warn('[WhatsApp Webhook] Status does not match an outgoing WhatsApp message.');
+    return;
+  }
+
+  const currentInfo =
+    message.platformInfo && typeof message.platformInfo === 'object'
+      ? message.platformInfo as Record<string, any>
+      : {};
+
+  const currentStatus = currentInfo.status;
+  const rank: Record<string, number> = { sent: 1, delivered: 2, read: 3 };
+
+  if (
+    currentStatus === 'read' ||
+    currentStatus === 'failed' ||
+    (status === 'failed' && ['delivered', 'read'].includes(currentStatus)) ||
+    (rank[currentStatus] !== undefined &&
+      rank[status] !== undefined &&
+      rank[status] <= rank[currentStatus])
+  ) {
+    return;
+  }
+
+  const timestampSeconds = Number(timestamp);
+  const statusTimestamp = Number.isFinite(timestampSeconds)
+    ? new Date(timestampSeconds * 1000).toISOString()
+    : null;
+
+  await dataStore.messages.update(message.id, {
+    platformInfo: {
+      ...currentInfo,
+      status,
+      ...(statusTimestamp ? { statusTimestamp } : {}),
+      ...(Array.isArray(errors) ? { statusErrors: errors } : {}),
+    },
+  });
+
+  console.log(`[WhatsApp Webhook] Message status updated: ${status}`);
+}
+
 export async function handleWhatsAppMessages(value: any) {
+  if (Array.isArray(value.statuses)) {
+    for (const statusEvent of value.statuses) {
+      await updateWhatsAppMessageStatus(statusEvent);
+    }
+  }
+
   if (!Array.isArray(value.messages) || value.messages.length === 0) {
     return;
   }
