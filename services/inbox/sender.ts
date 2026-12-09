@@ -99,6 +99,16 @@ export async function sendReplyAction(
             if (!messageId) {
                 throw new Error('No message ID returned from WhatsApp API.');
             }
+
+            await recordOutgoingMessageAction({
+                channelId,
+                contactId: recipientId,
+                contactName: contactName || `WhatsApp User ${recipientId.slice(-6)}`,
+                platform: 'WhatsApp',
+                text: message,
+                platformMessageId: messageId,
+            });
+
             return { success: true, messageId };
         } else if (platform === 'Instagram') {
             const accountData = await getInboxAccount(channelId);
@@ -143,19 +153,18 @@ export async function sendReplyAction(
                 throw new Error(`Facebook account with ID ${channelId} is missing a page ID.`);
             }
 
-            let result;
+            let facebookMessageId: string;
             if (commentId && pageId) {
-                // Use the Send API for comment-to-private-message flows when the page ID is provided.
-                result = await sendFacebookMessage({ recipientId, accessToken: pageToken, text: message });
+                const result = await sendFacebookMessage({ recipientId, accessToken: pageToken, text: message });
+                facebookMessageId = result.message_id;
             } else if (commentId) {
-                // Fall back to the private replies endpoint when only comment ID is available.
                 const { sendFacebookPrivateReply } = await import('@/services/facebook/api');
-                result = await sendFacebookPrivateReply(commentId, pageToken, message);
+                const result = await sendFacebookPrivateReply(commentId, pageToken, message);
+                facebookMessageId = result.messageId;
             } else {
-                // Fallback to standard Messaging API
-                result = await sendFacebookMessage({ recipientId, accessToken: pageToken, text: message });
+                const result = await sendFacebookMessage({ recipientId, accessToken: pageToken, text: message });
+                facebookMessageId = result.message_id;
             }
-
             await recordOutgoingMessageAction({
                 channelId,
                 contactId: recipientId,
@@ -164,7 +173,7 @@ export async function sendReplyAction(
                 text: message,
             });
 
-            return { success: true, messageId: result.messageId };
+            return { success: true, messageId: facebookMessageId };
         } else {
             console.warn(`Sending messages via ${platform} is not yet implemented.`);
             return { success: true, messageId: `simulated_${Date.now()}` };
