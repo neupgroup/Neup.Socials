@@ -21,6 +21,8 @@ import { getAuthenticatedAccountId } from "@/services/oauth/session";
 import {
   countAccounts,
   createAccount,
+  findAccountsByPlatformId,
+  upsertAccountByOwnerPlatformId,
   getAccount,
   getAccountsByIds,
   getWhatsAppAccounts,
@@ -483,7 +485,19 @@ export async function connectWhatsAppAccountAction(data: {
 
   const encryptedToken = await encrypt(accessToken);
 
-  const account = await createAccount({
+  const accountOwnedByAnotherCustomer = await findAccountsByPlatformId({
+    platform: "WhatsApp",
+    platformId: phoneNumberId,
+    owner: { not: owner },
+  });
+
+  if (accountOwnedByAnotherCustomer) {
+    throw new Error(
+      "This WhatsApp number is already connected to another Neup.socials account.",
+    );
+  }
+
+  const account = await upsertAccountByOwnerPlatformId({
     platform: "WhatsApp",
     platformId: phoneNumberId,
     username: phoneNumberId,
