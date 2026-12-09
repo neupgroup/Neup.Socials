@@ -125,6 +125,7 @@ const stores: Record<string, Record<string, (...args: any[]) => Promise<any>>> =
 
     /** Finds the first account matching an arbitrary `where` on platform fields. */
     findByPlatformPlatformId: (where) => model('connectedAccount').findFirst({ where }),
+    findManyByPlatformPlatformId: (where) => model('connectedAccount').findMany({ where }),
 
     /** Finds the WhatsApp account with the given platform ID. */
     findWhatsAppAccount: (platformId) => model('connectedAccount').findFirst({ where: { platform: 'WhatsApp', platformId } }),
@@ -293,6 +294,8 @@ const stores: Record<string, Record<string, (...args: any[]) => Promise<any>>> =
   messages: {
     /** Finds a message by its unique platform message ID, or `null`. */
     findByPlatformMessageId: (platformMessageId) => model('message').findUnique({ where: { platformMessageId } }),
+    /** Updates a message by its internal ID. */
+    update: (id, data) => model('message').update({ where: { id }, data }),
     /** Creates a message. */
     create: (data) => model('message').create({ data }),
   },
