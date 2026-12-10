@@ -10,6 +10,11 @@
 import { findConversationByContactAndChannel, getConversation, createConversation, updateConversation } from '@/services/conversations';
 import { createMessage, findMessageByPlatformMessageId } from '@/services/messages';
 import { upsertCachedMessage } from '@/services/message-cache';
+import {
+  getInboxAccount,
+  getOwnedInboxConversation,
+  isInboxChannelOwnedByAccount,
+} from '@/services/inbox/account-data';
 
 /**
  * Converts an optional Date into an ISO 8601 string for safe serialization.
@@ -63,12 +68,53 @@ const serializeMessage = (message: Awaited<ReturnType<typeof findMessageByPlatfo
  *   with dates as ISO strings.
  */
 export async function recordOutgoingMessageAction({ conversationId, channelId, contactId, contactName, platform, text, avatar, platformMessageId }: { conversationId?: string; channelId: string; contactId: string; contactName: string; platform: string; text: string; avatar?: string | null; platformMessageId?: string }) {
-  let conversation = conversationId ? await getConversation(conversationId) : null;
-  if (!conversation) {
-    conversation = (await findConversationByContactAndChannel(contactId, channelId)) ?? (await findConversationByContactAndChannel(contactId.startsWith('+') ? contactId.slice(1) : `+${contactId}`, channelId));
+  const account = await getInboxAccount(channelId, platform);
+  if (!account) throw new Error('Connected account not found or access denied.');
+
+  let conversation = conversationId
+    ? await getOwnedInboxConversation(conversationId, account)
+    : null;
+
+  if (conversationId && !conversation) {
+    throw new Error('Conversation not found or access denied.');
   }
+
   if (!conversation) {
-    conversation = await createConversation({ contactId, contactName, channelId, platform, lastMessage: text, lastMessageAt: new Date(), unread: false, avatar: avatar ?? contactId.slice(-2) });
+    const contactVariants = [
+      contactId,
+      contactId.startsWith('+') ? contactId.slice(1) : `+${contactId}`,
+    ];
+    const channelIds = [account.id];
+
+    if (
+      channelId !== account.id &&
+      await isInboxChannelOwnedByAccount(channelId, account)
+    ) {
+      channelIds.push(channelId);
+    }
+
+    for (const candidateChannelId of channelIds) {
+      for (const candidateContactId of contactVariants) {
+        const candidate = await findConversationByContactAndChannel(
+          candidateContactId,
+          candidateChannelId,
+        );
+
+        if (
+          candidate &&
+          candidate.platform.toLowerCase() === platform.toLowerCase() &&
+          await isInboxChannelOwnedByAccount(candidate.channelId, account)
+        ) {
+          conversation = candidate;
+          break;
+        }
+      }
+      if (conversation) break;
+    }
+  }
+
+  if (!conversation) {
+    conversation = await createConversation({ contactId, contactName, channelId: account.id, platform, lastMessage: text, lastMessageAt: new Date(), unread: false, avatar: avatar ?? contactId.slice(-2) });
   } else {
     conversation = await updateConversation(conversation.id, { contactName, lastMessage: text, lastMessageAt: new Date(), unread: false, avatar: avatar ?? conversation.avatar });
   }
@@ -81,7 +127,7 @@ export async function recordOutgoingMessageAction({ conversationId, channelId, c
     messageTime: new Date(),
     platformMessageId,
     platformInfo: {
-      sender: channelId,
+      sender: account.id,
       receiver: contactId,
     },
   });

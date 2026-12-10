@@ -29,9 +29,10 @@ export type ConversationFilter = 'unread' | 'sent' | 'starred' | 'archived' | 't
  * @param options.filter - Inbox filter to apply.
  * @returns The matching conversations ordered by `lastMessageAt` then `id`, descending.
  */
-export const listConversations = async ({ skip = 0, take = 10, platform, filter }: { skip?: number; take?: number; platform?: string; filter?: ConversationFilter } = {}) =>
+export const listConversations = async ({ skip = 0, take = 10, platform, filter, channelBindings }: { skip?: number; take?: number; platform?: string; filter?: ConversationFilter; channelBindings?: { platform: string; channelId: string }[] } = {}) =>
   prisma.conversation.findMany({
     where: {
+      ...(channelBindings ? { OR: channelBindings.map(({ platform: channelPlatform, channelId }) => ({ channelId, platform: { equals: channelPlatform, mode: 'insensitive' as const } })) } : {}),
       ...(platform ? { platform: { equals: platform, mode: 'insensitive' as const } } : {}),
       ...(filter === 'unread' ? { unread: true } : {}),
       ...(filter && filter !== 'unread' ? { moreDetails: { path: ['inboxFilter'], equals: filter } } : {}),
@@ -48,9 +49,10 @@ export const listConversations = async ({ skip = 0, take = 10, platform, filter 
  * @param filter - Inbox filter to apply.
  * @returns The number of matching conversations.
  */
-export const countConversations = async (platform?: string, filter?: ConversationFilter) =>
+export const countConversations = async (platform?: string, filter?: ConversationFilter, channelBindings?: { platform: string; channelId: string }[]) =>
   prisma.conversation.count({
     where: {
+      ...(channelBindings ? { OR: channelBindings.map(({ platform: channelPlatform, channelId }) => ({ channelId, platform: { equals: channelPlatform, mode: 'insensitive' as const } })) } : {}),
       ...(platform ? { platform: { equals: platform, mode: 'insensitive' as const } } : {}),
       ...(filter === 'unread' ? { unread: true } : {}),
       ...(filter && filter !== 'unread' ? { moreDetails: { path: ['inboxFilter'], equals: filter } } : {}),

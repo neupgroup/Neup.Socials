@@ -15,7 +15,7 @@ import { sendTextMessage as sendWhatsAppMessage } from '@/services/whatsapp/api.
 import { sendFacebookMessage } from '@/services/platform/facebook/message.send';
 import { decrypt } from "@neup/core/helpers/crypto";
 import { recordOutgoingMessageAction } from '@/services/messages/actions';
-import { getInboxAccount } from '@/services/inbox/account-data';
+import { getInboxAccount, getOwnedInboxConversation } from '@/services/inbox/account-data';
 
 /**
  * Represents the result of an outgoing message operation.
@@ -82,10 +82,13 @@ export async function sendReplyAction(
                 throw new Error("WhatsApp channel ID is missing.");
             }
 
-            const accountData = await getInboxAccount(channelId);
+            const accountData = await getInboxAccount(channelId, 'WhatsApp');
 
             if (!accountData) {
                 throw new Error(`WhatsApp account with ID ${channelId} not found.`);
+            }
+            if (conversationId && !(await getOwnedInboxConversation(conversationId, accountData))) {
+                throw new Error('Conversation not found or access denied.');
             }
             if (!accountData.encryptedToken || !accountData.platformId) {
                 throw new Error(`WhatsApp account with ID ${channelId} is missing credentials.`);
@@ -101,6 +104,7 @@ export async function sendReplyAction(
             }
 
             await recordOutgoingMessageAction({
+                conversationId,
                 channelId,
                 contactId: recipientId,
                 contactName: contactName || `WhatsApp User ${recipientId.slice(-6)}`,
@@ -111,14 +115,19 @@ export async function sendReplyAction(
 
             return { success: true, messageId };
         } else if (platform === 'Instagram') {
-            const accountData = await getInboxAccount(channelId);
+            const accountData = await getInboxAccount(channelId, 'Instagram');
             if (!accountData?.encryptedToken || !accountData.platformId) throw new Error(`Instagram account with ID ${channelId} is missing credentials.`);
+            if (conversationId && !(await getOwnedInboxConversation(conversationId, accountData))) {
+                throw new Error('Conversation not found or access denied.');
+            }
             const accessToken = await decrypt(accountData.encryptedToken);
             const { sendInstagramMessageFromInbox } = await import('@/services/instagram/send-message');
             let instagramRecipientId = recipientId;
             if (conversationId) {
-                const { getConversation } = await import('@/services/conversations');
-                const localConversation = await getConversation(conversationId);
+                const localConversation = await getOwnedInboxConversation(conversationId, accountData);
+                if (!localConversation) {
+                    throw new Error('Conversation not found or access denied.');
+                }
                 const platformInfo = localConversation?.moreDetails as { platformInfo?: { recipientId?: string; conversationId?: string } } | null;
                 if (!platformInfo?.platformInfo?.recipientId || platformInfo.platformInfo.recipientId === platformInfo.platformInfo.conversationId) {
                     const { getInstagramConversationMessages } = await import('@/services/platform/instagram/conversation.messages.list');
@@ -139,9 +148,12 @@ export async function sendReplyAction(
                 throw new Error("Facebook channel ID is missing.");
             }
 
-            const accountData = await getInboxAccount(channelId);
+            const accountData = await getInboxAccount(channelId, 'Facebook');
             if (!accountData) {
                 throw new Error(`Facebook account with ID ${channelId} not found.`);
+            }
+            if (conversationId && !(await getOwnedInboxConversation(conversationId, accountData))) {
+                throw new Error('Conversation not found or access denied.');
             }
             if (!accountData.encryptedToken || !accountData.platformId) {
                 throw new Error(`Facebook account with ID ${channelId} is missing credentials.`);
@@ -166,6 +178,7 @@ export async function sendReplyAction(
                 facebookMessageId = result.message_id;
             }
             await recordOutgoingMessageAction({
+                conversationId,
                 channelId,
                 contactId: recipientId,
                 contactName: contactName || `Facebook User ${recipientId.slice(-6)}`,

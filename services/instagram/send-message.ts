@@ -11,10 +11,10 @@
 
 'use server';
 
-import { getConversation } from '@/services/conversations';
+
 import { recordOutgoingMessageAction } from '@/services/messages/actions';
 import { decrypt } from '@neup/core/helpers/crypto';
-import { getInboxAccount } from '@/services/inbox/account-data';
+import { getInboxAccount, getOwnedInboxConversation } from '@/services/inbox/account-data';
 import { sendInstagramReply } from './send-reply';
 
 /**
@@ -67,11 +67,16 @@ import { sendInstagramReply } from './send-reply';
 export async function sendInstagramMessageFromInbox({ channelId, recipientId, message, conversationId, replyToMessageId }: {
   channelId: string; recipientId: string; message: string; conversationId?: string; replyToMessageId?: string;
 }) {
-  const account = await getInboxAccount(channelId);
+  const account = await getInboxAccount(channelId, 'Instagram');
   if (!account?.encryptedToken || !account.platformId) throw new Error('Instagram account credentials are missing.');
   const accessToken = await decrypt(account.encryptedToken);
   let actualRecipientId = recipientId;
-  const conversation = conversationId ? await getConversation(conversationId) : null;
+  const conversation = conversationId
+    ? await getOwnedInboxConversation(conversationId, account)
+    : null;
+  if (conversationId && !conversation) {
+    throw new Error('Conversation not found or access denied.');
+  }
   const details = conversation?.moreDetails as { platformInfo?: { recipientId?: string } } | null;
   if (details?.platformInfo?.recipientId) actualRecipientId = details.platformInfo.recipientId;
 

@@ -12,7 +12,9 @@
 
 import { countConversations, getConversation, listConversations, type ConversationFilter } from '@/services/conversations';
 import { listMessagesByConversationId, listMessagesBefore, listMessagesAfter } from '@/services/messages';
-import { listAccounts } from '@/services/accounts';
+import { findManyAccountsByPlatformId, listAccounts } from '@/services/accounts';
+import { getAuthenticatedAccountId } from '@/services/oauth/session';
+import { ensureCurrentAccountAction } from '@/services/accounts/actions';
 import { decrypt } from '@neup/core/helpers/crypto';
 import { getInstagramConversations } from '@/services/platform/instagram/conversations.list';
 import { getInstagramConversationMessages, type InstagramConversationMessagesResponse } from '@/services/platform/instagram/conversation.messages.list';
@@ -70,6 +72,88 @@ const serializeConversation = (
  */
 const serializeMessage = (message: Awaited<ReturnType<typeof listMessagesByConversationId>>[number]) => message ? { ...message, messageTime: toIso(message.messageTime) } : null;
 
+type ConnectedAccountRecord = Awaited<ReturnType<typeof listAccounts>>[number];
+
+async function getOwnedInboxAccounts(): Promise<ConnectedAccountRecord[]> {
+  const accountId = await getAuthenticatedAccountId();
+  const currentAccount = await ensureCurrentAccountAction();
+  const owners = [accountId, currentAccount?.neupId].filter(
+    (value): value is string => Boolean(value),
+  );
+  return await listAccounts({ owner: owners }) as ConnectedAccountRecord[];
+}
+
+type OwnedChannelBinding = { platform: string; channelId: string };
+
+async function getOwnedChannelBindings(): Promise<OwnedChannelBinding[]> {
+  const accounts = await getOwnedInboxAccounts();
+  const bindings = new Map<string, OwnedChannelBinding>();
+
+  // Prefer unique internal account IDs for all new conversations.
+  for (const account of accounts) {
+    const binding = { platform: account.platform, channelId: account.id };
+    bindings.set(JSON.stringify([binding.platform, binding.channelId]), binding);
+  }
+
+  // Keep legacy platform IDs only when the platform/ID pair is globally unique.
+  const legacyAccounts = accounts.filter((account) => Boolean(account.platformId));
+  const matchingAccounts = legacyAccounts.length
+    ? await findManyAccountsByPlatformId({
+        OR: legacyAccounts.map(({ platform, platformId }) => ({ platform, platformId })),
+      })
+    : [];
+
+  const matchCounts = new Map<string, number>();
+  for (const account of matchingAccounts) {
+    const key = JSON.stringify([account.platform, account.platformId]);
+    matchCounts.set(key, (matchCounts.get(key) ?? 0) + 1);
+  }
+
+  for (const account of legacyAccounts) {
+    const key = JSON.stringify([account.platform, account.platformId]);
+    if (matchCounts.get(key) === 1 && account.platformId) {
+      const binding = { platform: account.platform, channelId: account.platformId };
+      bindings.set(JSON.stringify([binding.platform, binding.channelId]), binding);
+    }
+  }
+
+  return Array.from(bindings.values());
+}
+
+async function getOwnedChannelAccount(
+  conversation: { channelId: string; platform: string },
+  expectedPlatform = conversation.platform,
+) {
+  const accounts = await getOwnedInboxAccounts();
+
+  const ownedByInternalId = accounts.find(
+    (account) =>
+      account.platform.toLowerCase() === expectedPlatform.toLowerCase() &&
+      account.id === conversation.channelId,
+  );
+  if (ownedByInternalId) return ownedByInternalId;
+
+  const matches = await findManyAccountsByPlatformId({
+    platform: expectedPlatform,
+    platformId: conversation.channelId,
+  });
+  if (matches.length !== 1) return null;
+
+  return accounts.find(
+    (account) =>
+      account.id === matches[0].id &&
+      account.platform.toLowerCase() === expectedPlatform.toLowerCase(),
+  ) ?? null;
+}
+
+async function getOwnedConversation(id: string) {
+  const conversation = await getConversation(id);
+  if (!conversation) return null;
+  const account = await getOwnedChannelAccount(conversation);
+  return account ? conversation : null;
+}
+
+
 /**
  * Rebuilds a conversation's local message history from the platform API.
  * Looks up the connected account for the conversation's channel, fetches up to
@@ -85,11 +169,7 @@ async function restoreConversationMessages(conversation: NonNullable<Awaited<Ret
   const platformConversationId = platformInfo?.conversationId;
   if (!platformConversationId) return;
 
-  const account = (await listAccounts()).find(
-    (item: { id: string; platformId: string }) =>
-      item.id === conversation.channelId ||
-      item.platformId === conversation.channelId
-  );
+  const account = await getOwnedChannelAccount(conversation);
   if (!account?.encryptedToken) return;
   const accessToken = await decrypt(account.encryptedToken);
   const platform = conversation.platform.toLowerCase();
@@ -151,10 +231,11 @@ async function restoreConversationMessages(conversation: NonNullable<Awaited<Ret
  * matching the platform and filter), and `unreadTotal` (the unread count for the platform).
  */
 export async function listConversationsAction({ skip = 0, take = 10, platform, filter }: { skip?: number; take?: number; platform?: string; filter?: ConversationFilter } = {}) {
-  const conversations = await listConversations({ skip, take, platform, filter });
+  const channelBindings = await getOwnedChannelBindings();
+  const conversations = await listConversations({ skip, take, platform, filter, channelBindings });
   const [total, unreadTotal] = await Promise.all([
-    countConversations(platform, filter),
-    countConversations(platform, 'unread'),
+    countConversations(platform, filter, channelBindings),
+    countConversations(platform, 'unread', channelBindings),
   ]);
   return {
     items: conversations.map((conversation) => serializeConversation(conversation)!),
@@ -169,7 +250,7 @@ export async function listConversationsAction({ skip = 0, take = 10, platform, f
  * @param id The ID of the local conversation.
  * @returns The serialized conversation, or null if it was not found.
  */
-export async function getConversationAction(id: string) { return serializeConversation(await getConversation(id)); }
+export async function getConversationAction(id: string) { return serializeConversation(await getOwnedConversation(id)); }
 
 /**
  * Server action to update the fetch-state metadata of a conversation, which
@@ -183,7 +264,7 @@ export async function getConversationAction(id: string) { return serializeConver
  * @returns The updated serialized conversation, or null if the conversation was not found.
  */
 export async function updateConversationFetchMetadataAction(id: string, metadata: { messageSince?: string; messageUpto?: string; firstMessageOn?: string }) {
-  const conversation = await getConversation(id);
+  const conversation = await getOwnedConversation(id);
   if (!conversation) return null;
   return serializeConversation(await updateConversation(id, {
     moreDetails: {
@@ -206,7 +287,8 @@ export async function updateConversationFetchMetadataAction(id: string, metadata
  * @returns An array of serialized messages sorted from oldest to newest.
  */
 export async function listConversationMessagesAction(conversationId: string) {
-  const conversation = await getConversation(conversationId);
+  const conversation = await getOwnedConversation(conversationId);
+  if (!conversation) return [];
   const fetchState = (conversation?.moreDetails as { fetchState?: { messageSince?: string; messageUpto?: string; firstMessageOn?: string } } | null)?.fetchState;
   const messages = await listMessagesByConversationId(conversationId, fetchState?.messageSince && fetchState?.messageUpto ? undefined : 30);
   if (messages.length === 0 && conversation) {
@@ -243,6 +325,7 @@ type MessagePageParams = { localConversationId: string; cursor?: string };
  * @returns An array of serialized messages sorted from oldest to newest.
  */
 export async function getOlderMessagesFromDatabase(conversationId: string, before: string) {
+  if (!await getOwnedConversation(conversationId)) return [];
   const rows = await listMessagesBefore(conversationId, new Date(before));
   return rows.reverse().map((message) => serializeMessage(message)!);
 }
@@ -254,6 +337,7 @@ export async function getOlderMessagesFromDatabase(conversationId: string, befor
  * @returns An array of the serialized messages.
  */
 export async function getNewerMessagesFromDatabase(conversationId: string, after: string) {
+  if (!await getOwnedConversation(conversationId)) return [];
   return (await listMessagesAfter(conversationId, new Date(after))).map((message) => serializeMessage(message)!);
 }
 
@@ -292,14 +376,10 @@ async function saveMessagePage(localConversationId: string, platform: 'Facebook'
  * @throws If the conversation is not found, or its account token or platform conversation ID is missing.
  */
 export async function getOlderFacebookMessages({ localConversationId, cursor }: MessagePageParams) {
-  const conversation = await getConversation(localConversationId);
+  const conversation = await getOwnedConversation(localConversationId);
   if (!conversation) throw new Error('Conversation not found.');
   const info = (conversation.moreDetails as any)?.platformInfo;
-  const account = (await listAccounts()).find(
-    (item: { id: string; platformId: string }) =>
-      item.id === conversation.channelId ||
-      item.platformId === conversation.channelId
-  );
+  const account = await getOwnedChannelAccount(conversation);
   if (!account?.encryptedToken || !info?.conversationId) throw new Error('Facebook conversation credentials are missing.');
   const page = await getFacebookConversationMessages({ conversationId: info.conversationId, accessToken: await decrypt(account.encryptedToken), before: cursor });
   return saveMessagePage(localConversationId, 'Facebook', page, account);
@@ -314,14 +394,10 @@ export async function getOlderFacebookMessages({ localConversationId, cursor }: 
  * @throws If the conversation is not found, or its account token or platform conversation ID is missing.
  */
 export async function getNewerFacebookMessages({ localConversationId, cursor }: MessagePageParams) {
-  const conversation = await getConversation(localConversationId);
+  const conversation = await getOwnedConversation(localConversationId);
   if (!conversation) throw new Error('Conversation not found.');
   const info = (conversation.moreDetails as any)?.platformInfo;
-  const account = (await listAccounts()).find(
-    (item: { id: string; platformId: string }) =>
-      item.id === conversation.channelId ||
-      item.platformId === conversation.channelId
-  );
+  const account = await getOwnedChannelAccount(conversation);
   if (!account?.encryptedToken || !info?.conversationId) throw new Error('Facebook conversation credentials are missing.');
   const page = await getFacebookConversationMessages({ conversationId: info.conversationId, accessToken: await decrypt(account.encryptedToken), after: cursor });
   return saveMessagePage(localConversationId, 'Facebook', page, account);
@@ -337,14 +413,10 @@ export async function getNewerFacebookMessages({ localConversationId, cursor }: 
  * @throws If the conversation is not found, or its account token or platform conversation ID is missing.
  */
 export async function getOlderInstagramMessages({ localConversationId, cursor }: MessagePageParams) {
-  const conversation = await getConversation(localConversationId);
+  const conversation = await getOwnedConversation(localConversationId);
   if (!conversation) throw new Error('Conversation not found.');
   const info = (conversation.moreDetails as any)?.platformInfo;
-  const account = (await listAccounts()).find(
-    (item: { id: string; platformId: string }) =>
-      item.id === conversation.channelId ||
-      item.platformId === conversation.channelId
-  );
+  const account = await getOwnedChannelAccount(conversation);
   if (!account?.encryptedToken || !info?.conversationId) throw new Error('Instagram conversation credentials are missing.');
   const page = await getInstagramConversationMessages({ conversationId: info.conversationId, accessToken: await decrypt(account.encryptedToken), after: cursor });
   return saveMessagePage(localConversationId, 'Instagram', page, account);
@@ -364,6 +436,7 @@ export async function getOlderInstagramMessages({ localConversationId, cursor }:
  * (whether the conversation had stored messages before the fetch).
  */
 export async function loadOlderInstagramMessagesAction(conversationId: string, before?: string, cursor?: string) {
+  if (!await getOwnedConversation(conversationId)) throw new Error('Conversation not found.');
   const current = await listMessagesByConversationId(conversationId);
   if (before) {
     const stored = await listMessagesBefore(conversationId, new Date(before), 50);
@@ -400,7 +473,7 @@ export async function getNewerInstagramMessages({ localConversationId, cursor }:
  * connected Instagram account was found or the inbox fetch failed.
  */
 export async function listInstagramConversationsAction() {
-  const accounts = await listAccounts({ owner: 'neupkishor' });
+  const accounts = await getOwnedInboxAccounts();
   const account = accounts.find(
     (item: { platform: string }) =>
       item.platform.toLowerCase() === 'instagram'
@@ -433,8 +506,18 @@ export async function listInstagramConversationsAction() {
             ? latestMessage.to?.data?.[0]
             : latestMessage.from
           : undefined;
-        const existing = await findConversationByPlatformId(conversation.id)
-          ?? await findConversationByContactAndChannel(conversation.id, account.platformId!);
+        const existingCandidate = await findConversationByPlatformId(conversation.id);
+        let existing = existingCandidate &&
+          await getOwnedChannelAccount(existingCandidate, 'Instagram')
+          ? existingCandidate
+          : await findConversationByContactAndChannel(conversation.id, account.id);
+
+        if (!existing && await getOwnedChannelAccount(
+          { channelId: account.platformId!, platform: 'Instagram' },
+          'Instagram',
+        )) {
+          existing = await findConversationByContactAndChannel(conversation.id, account.platformId!);
+        }
         const values = {
           contactName: contact?.username || contact?.id || 'Instagram user',
           lastMessage: latestMessage?.message ?? null,
@@ -448,7 +531,7 @@ export async function listInstagramConversationsAction() {
             moreDetails: { platformInfo: { conversationId: conversation.id, recipientId: contact?.id } },
           }) : await createConversation({
             contactId: conversation.id,
-            channelId: account.platformId!,
+            channelId: account.id,
             platform: 'Instagram',
             moreDetails: { platformInfo: { conversationId: conversation.id, recipientId: contact?.id } },
             ...values,
@@ -491,19 +574,17 @@ export async function listInstagramConversationsAction() {
  * @throws If the local conversation has no Instagram conversation ID.
  */
 export async function listInstagramConversationMessagesAction(conversationId: string, after?: string): Promise<InstagramConversationMessagesResponse | null> {
-  const accounts = await listAccounts({ owner: 'neupkishor' });
-  const account = accounts.find(
-    (item: { platform: string }) =>
-      item.platform.toLowerCase() === 'instagram'
-  );
+  const localConversation = await getOwnedConversation(conversationId);
+  if (!localConversation) return null;
+
+  const account = await getOwnedChannelAccount(localConversation, 'Instagram');
 
   if (!account?.encryptedToken) {
-    console.log('[Instagram conversation messages] no connected Instagram account found');
+    console.log('[Instagram conversation messages] no connected account for this conversation');
     return null;
   }
 
   const accessToken = await decrypt(account.encryptedToken);
-  const localConversation = await getConversation(conversationId);
   const instagramConversationId = (localConversation?.moreDetails as { platformInfo?: { conversationId?: string } } | null)
     ?.platformInfo?.conversationId;
 

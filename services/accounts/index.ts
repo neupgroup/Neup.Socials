@@ -34,6 +34,10 @@ export const findAccountByOwnerPlatformId =
 export const findAccountsByPlatformId =
   dataStore.accounts.findByPlatformPlatformId;
 
+/** Finds all connected accounts matching a platform and platform ID filter. */
+export const findManyAccountsByPlatformId =
+  dataStore.accounts.findManyByPlatformPlatformId;
+
 /** Finds a connected WhatsApp account. */
 export const findWhatsAppAccount = dataStore.accounts.findWhatsAppAccount;
 
