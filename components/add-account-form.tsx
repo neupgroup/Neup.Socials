@@ -202,6 +202,8 @@ export function AddAccountForm({
     wabaIds?: string[];
   } | null>(null);
   const embeddedSignupInFlight = React.useRef(false);
+  const embeddedSignupLaunchInFlight = React.useRef(false);
+  const embeddedSignupStateRef = React.useRef("");
 
   React.useEffect(() => {
     if (selectedPlatform !== "WhatsApp") return;
@@ -229,6 +231,8 @@ export function AddAccountForm({
       setEmbeddedSignupState("");
       setEmbeddedSignupBusinessId("");
       setEmbeddedSignupAssetIds(null);
+      embeddedSignupStateRef.current = "";
+      embeddedSignupLaunchInFlight.current = false;
       embeddedSignupInFlight.current = false;
       setIsEmbeddedSubmitting(false);
       setIsEmbeddedProcessing(false);
@@ -240,13 +244,17 @@ export function AddAccountForm({
       return;
 
     const handler = (event: MessageEvent) => {
-      const isFacebookOrigin = [
-        "https://www.facebook.com",
-        "https://web.facebook.com",
-        "https://business.facebook.com",
-      ].includes(event.origin);
+      let isFacebookOrigin = false;
+      try {
+        const origin = new URL(event.origin);
+        isFacebookOrigin =
+          origin.protocol === "https:" &&
+          (origin.hostname === "facebook.com" ||
+            origin.hostname.endsWith(".facebook.com"));
+      } catch {
+        return;
+      }
       const isAppOrigin = event.origin === window.location.origin;
-      if (!isFacebookOrigin && !isAppOrigin) return;
 
       let payload: any = event.data;
       if (typeof payload === "string") {
@@ -257,7 +265,20 @@ export function AddAccountForm({
         }
       }
 
-      if (!payload) return;
+      if (!payload || typeof payload !== "object") return;
+
+      if (payload.type === "WA_EMBEDDED_SIGNUP") {
+        if (
+          !isFacebookOrigin ||
+          !embeddedSignupLaunchInFlight.current ||
+          !embeddedSignupStateRef.current
+        )
+          return;
+      } else if (payload.type === "OAUTH_CALLBACK_SUCCESS") {
+        if (!isAppOrigin) return;
+      } else {
+        return;
+      }
 
       // Handle standard WhatsApp embedded signup events
       if (payload.type === "WA_EMBEDDED_SIGNUP") {
@@ -292,6 +313,9 @@ export function AddAccountForm({
             description,
             variant: "destructive",
           });
+          embeddedSignupLaunchInFlight.current = false;
+          embeddedSignupStateRef.current = "";
+          setEmbeddedSignupState("");
           setIsEmbeddedProcessing(false);
           return;
         }
@@ -318,7 +342,17 @@ export function AddAccountForm({
               : errorMessage,
             variant: "destructive",
           });
+          embeddedSignupLaunchInFlight.current = false;
+          embeddedSignupStateRef.current = "";
+          setEmbeddedSignupState("");
           setIsEmbeddedProcessing(false);
+          return;
+        }
+
+        if (
+          eventType !== "FINISH" &&
+          eventType !== "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING"
+        ) {
           return;
         }
 
@@ -334,6 +368,22 @@ export function AddAccountForm({
             ? data.phone_number_ids[0]
             : "") ||
           "";
+        if (!phoneNumberId) {
+          embeddedSignupLaunchInFlight.current = false;
+          embeddedSignupStateRef.current = "";
+          setEmbeddedSignupState("");
+          setEmbeddedSignupCode("");
+          setIsEmbeddedProcessing(false);
+
+          toast({
+            title: "WhatsApp signup incomplete",
+            description:
+              "Meta did not return a Phone Number ID. The account cannot be connected safely. Please try again.",
+            variant: "destructive",
+          });
+          return;
+        }
+
         const businessId = data.business_id || "";
 
         if (wabaId) setEmbeddedSignupWabaId(String(wabaId));
@@ -358,32 +408,6 @@ export function AddAccountForm({
           wabaIds: Array.isArray(data.waba_ids) ? data.waba_ids : undefined,
         };
         setEmbeddedSignupAssetIds(assetIds);
-      }
-
-      if (payload.type === "WHATSAPP_EMBEDDED_SIGNUP_CODE") {
-        const errorMessage = payload.error || payload.errorMessage;
-        if (errorMessage) {
-          toast({
-            title: "Embedded signup error",
-            description: String(errorMessage),
-            variant: "destructive",
-          });
-          setIsEmbeddedProcessing(false);
-          return;
-        }
-
-        if (payload.code) {
-          setEmbeddedSignupCode(String(payload.code));
-          return;
-        }
-
-        toast({
-          title: "Embedded signup failed",
-          description: "No authorization code was returned from Meta.",
-          variant: "destructive",
-        });
-        setIsEmbeddedProcessing(false);
-        return;
       }
 
       // Handle generic OAuth success from our bridge page
@@ -478,6 +502,8 @@ export function AddAccountForm({
         });
       } finally {
         embeddedSignupInFlight.current = false;
+        embeddedSignupLaunchInFlight.current = false;
+        embeddedSignupStateRef.current = "";
         setIsEmbeddedSubmitting(false);
         setIsEmbeddedProcessing(false);
       }
@@ -541,9 +567,17 @@ export function AddAccountForm({
       return;
     }
 
+    if (embeddedSignupLaunchInFlight.current) return;
+    embeddedSignupLaunchInFlight.current = true;
+    embeddedSignupStateRef.current = "";
+
     setIsEmbeddedProcessing(true);
+    setEmbeddedSignupWabaId("");
+    setEmbeddedSignupPhoneNumberId("");
     setEmbeddedSignupCode("");
     setEmbeddedSignupState("");
+    setEmbeddedSignupBusinessId("");
+    setEmbeddedSignupAssetIds(null);
 
     try {
       const stateResult = await createWhatsAppEmbeddedSignupStateAction();
@@ -559,23 +593,36 @@ export function AddAccountForm({
         throw new Error("The server did not return a valid signup state.");
       }
 
+      embeddedSignupStateRef.current = state;
       setEmbeddedSignupState(state);
 
       win.FB.login(
         (response: any) => {
-        const code = response?.authResponse?.code;
-        if (code) {
-          setEmbeddedSignupCode(code);
-          return;
-        }
+          if (
+            !embeddedSignupLaunchInFlight.current ||
+            embeddedSignupStateRef.current !== state
+          ) {
+            return;
+          }
 
-        setIsEmbeddedProcessing(false);
-        toast({
-          title: "Embedded signup cancelled",
-          description: "The embedded signup flow was cancelled.",
-          variant: "destructive",
-        });
-      },
+          const code = response?.authResponse?.code;
+          if (code) {
+            embeddedSignupStateRef.current = state;
+            setEmbeddedSignupState(state);
+            setEmbeddedSignupCode(code);
+            return;
+          }
+
+          embeddedSignupLaunchInFlight.current = false;
+          embeddedSignupStateRef.current = "";
+          setEmbeddedSignupState("");
+          setIsEmbeddedProcessing(false);
+          toast({
+            title: "Embedded signup cancelled",
+            description: "The embedded signup flow was cancelled.",
+            variant: "destructive",
+          });
+        },
         {
           config_id: embeddedSignupConfigId,
           response_type: "code",
@@ -584,6 +631,9 @@ export function AddAccountForm({
         },
       );
     } catch (error: any) {
+      embeddedSignupLaunchInFlight.current = false;
+      embeddedSignupStateRef.current = "";
+      setEmbeddedSignupState("");
       setIsEmbeddedProcessing(false);
       toast({
         title: "Embedded signup could not start",
