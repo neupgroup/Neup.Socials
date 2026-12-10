@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import { Avatar, AvatarFallback, AvatarImage } from '@neup/components/ui/avatar';
 import { Input } from '@neup/components/ui/input';
 import { Button } from '@neup/components/ui/button';
-import { Send, Loader2, Twitter, Facebook, Linkedin, MoreVertical, Phone, Video, Info, ExternalLink, Play, Reply } from 'lucide-react';
+import { Send, Loader2, Twitter, Facebook, Linkedin, MoreVertical, Phone, Video, Info, ExternalLink, Play, Reply, Check, CheckCheck, AlertCircle } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { sendReplyAction } from '@/services/inbox/sender';
 import { useToast } from '@neup/core/hooks/useToast';
@@ -33,9 +33,23 @@ type Message = {
     text: string;
     sender: 'user' | 'agent';
     timestamp: string | null;
+    status?: 'sent' | 'delivered' | 'read' | 'failed';
   attachments?: Array<{ type?: string; url?: string; media_url?: string; thumbnail_url?: string; title?: string }>;
   replyTo?: { id: string; text: string };
 };
+
+function getWhatsAppMessageStatus(message: {
+    platform?: string;
+    direction?: string;
+    platformInfo?: unknown;
+}): Message['status'] {
+    if (message.platform !== 'WhatsApp' || message.direction !== 'sent') {
+        return undefined;
+    }
+
+    const info = message.platformInfo as { status?: Message['status'] } | null;
+    return info?.status ?? 'sent';
+}
 
 function MessageSkeletons({ count = 5 }: { count?: number }) {
     return <div className="space-y-4" aria-label="Loading messages">
@@ -227,6 +241,7 @@ export default function ConversationPage() {
                                 text: message.content ?? '',
                                 sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' as const : 'user' as const,
                                 timestamp: message.messageTime ?? null,
+                                status: getWhatsAppMessageStatus(message),
                             }));
                         setMessages(sortedMessages);
                         setOlderCursor((conversation.moreDetails as any)?.fetchState?.olderCursor ?? '');
@@ -253,6 +268,7 @@ export default function ConversationPage() {
                             text: message.content,
                             sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' : 'user',
                             timestamp: message.messageTime,
+                            status: getWhatsAppMessageStatus(message),
                             attachments: (message.platformInfo as { attachments?: Message['attachments'] } | null)?.attachments,
                         })));
                         setOlderCursor((conversation.moreDetails as any)?.fetchState?.olderCursor ?? '');
@@ -293,7 +309,7 @@ export default function ConversationPage() {
             if (conversation.platform !== 'Instagram' && oldestStored) {
                 const dbMessages = await getOlderMessagesFromDatabase(conversationId, oldestStored);
                 if (dbMessages.length) {
-                    setMessages((current) => [...dbMessages.map((message) => ({ id: message.id, text: message.content, sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' as const : 'user' as const, timestamp: message.messageTime, attachments: (message.platformInfo as any)?.attachments })), ...current]);
+                    setMessages((current) => [...dbMessages.map((message) => ({ id: message.id, text: message.content, sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' as const : 'user' as const, timestamp: message.messageTime, status: getWhatsAppMessageStatus(message), attachments: (message.platformInfo as any)?.attachments })), ...current]);
                     requestAnimationFrame(() => { element.scrollTop += element.scrollHeight - previousHeight; });
                     return;
                 }
@@ -342,7 +358,7 @@ export default function ConversationPage() {
             if (newest) {
                 const dbMessages = await getNewerMessagesFromDatabase(conversationId, newest);
                 if (dbMessages.length) {
-                    setMessages((current) => [...current, ...dbMessages.map((message) => ({ id: message.id, text: message.content, sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' as const : 'user' as const, timestamp: message.messageTime, attachments: (message.platformInfo as any)?.attachments }))]);
+                    setMessages((current) => [...current, ...dbMessages.map((message) => ({ id: message.id, text: message.content, sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' as const : 'user' as const, timestamp: message.messageTime, status: getWhatsAppMessageStatus(message), attachments: (message.platformInfo as any)?.attachments }))]);
                     return;
                 }
             }
@@ -562,12 +578,22 @@ export default function ConversationPage() {
                                     {msg.text ? <p className="text-sm whitespace-pre-wrap break-words">{msg.text}</p> : null}
                                     <MessageAttachments attachments={msg.attachments} />
                                 </div>
-                                {msg.timestamp && (
-                                    <div className={`px-4 pb-1 text-xs ${msg.sender === 'user' ? 'text-muted-foreground' : 'text-primary-foreground/70'
-                                        }`}>
-                                        {formatDistanceToNow(
+                                {(msg.timestamp || (conversation.platform === 'WhatsApp' && msg.sender === 'agent' && msg.status)) && (
+                                    <div className={`flex items-center justify-end gap-1 px-4 pb-1 text-xs ${msg.sender === 'user' ? 'text-muted-foreground' : 'text-primary-foreground/70'}`}>
+                                        {msg.timestamp ? formatDistanceToNow(
                                             new Date(msg.timestamp),
                                             { addSuffix: true }
+                                        ) : null}
+                                        {conversation.platform === 'WhatsApp' && msg.sender === 'agent' && (
+                                            msg.status === 'failed' ? (
+                                                <span role="img" aria-label="Message failed"><AlertCircle className="h-3.5 w-3.5 text-red-300" /></span>
+                                            ) : msg.status === 'read' ? (
+                                                <span role="img" aria-label="Read"><CheckCheck className="h-3.5 w-3.5 text-sky-300" /></span>
+                                            ) : msg.status === 'delivered' ? (
+                                                <span role="img" aria-label="Delivered"><CheckCheck className="h-3.5 w-3.5" /></span>
+                                            ) : (
+                                                <span role="img" aria-label="Sent"><Check className="h-3.5 w-3.5" /></span>
+                                            )
                                         )}
                                     </div>
                                 )}
