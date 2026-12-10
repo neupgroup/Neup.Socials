@@ -49,6 +49,31 @@ function isPrismaUniqueConstraintError(error: unknown): boolean {
   );
 }
 
+async function findUniqueWhatsAppAccount(businessPhoneNumberId: string) {
+  if (!businessPhoneNumberId) {
+    throw new Error('WhatsApp webhook is missing its business phone number ID.');
+  }
+
+  const accounts = await dataStore.accounts.findManyByPlatformPlatformId({
+    platform: 'WhatsApp',
+    platformId: businessPhoneNumberId,
+  });
+
+  if (accounts.length === 0) {
+    throw new Error(
+      `No connected WhatsApp account found for phone number ID: ${businessPhoneNumberId}`,
+    );
+  }
+
+  if (accounts.length !== 1) {
+    throw new Error(
+      `Ambiguous WhatsApp phone number ID: ${businessPhoneNumberId} belongs to multiple connected accounts.`,
+    );
+  }
+
+  return accounts[0];
+}
+
 async function saveMessageToConversation(context: MessageContext) {
   const {
     platformMessageId,
@@ -91,26 +116,36 @@ async function saveMessageToConversation(context: MessageContext) {
     `[WhatsApp Webhook] Processing ${type} from ${fromPhoneNumber}`
   );
 
+  const account = await findUniqueWhatsAppAccount(businessPhoneNumberId);
+  const channelId = account.id;
+
   const existingMessage =
     await dataStore.messages.findByPlatformMessageId(platformMessageId);
 
   if (existingMessage) {
+    const existingConversation = await dataStore.conversations.getById(
+      existingMessage.conversationId,
+    );
+
+    if (
+      existingMessage.platform !== 'WhatsApp' ||
+      !existingConversation ||
+      existingConversation.platform !== 'WhatsApp' ||
+      (
+        existingConversation.channelId !== channelId &&
+        existingConversation.channelId !== businessPhoneNumberId
+      )
+    ) {
+      throw new Error(
+        `WhatsApp message ID ${platformMessageId} is already associated with a different account.`,
+      );
+    }
+
     console.log(
       `[WhatsApp Webhook] Duplicate event ${platformMessageId}; skipping.`
     );
     return;
   }
-
-  const account =
-    await dataStore.accounts.findWhatsAppAccount(businessPhoneNumberId);
-
-  if (!account) {
-    throw new Error(
-      `No connected WhatsApp account found for phone number ID: ${businessPhoneNumberId}`
-    );
-  }
-
-  const channelId = account.id;
 
   let conversation =
     (await dataStore.conversations.findByContactAndChannel(
@@ -181,7 +216,10 @@ async function saveMessageToConversation(context: MessageContext) {
   );
 }
 
-async function updateWhatsAppMessageStatus(statusEvent: any) {
+async function updateWhatsAppMessageStatus(
+  statusEvent: any,
+  businessPhoneNumberId: string,
+) {
   const { id, status, timestamp, errors } = statusEvent;
 
   if (!id || !['sent', 'delivered', 'read', 'failed'].includes(status)) {
@@ -189,6 +227,7 @@ async function updateWhatsAppMessageStatus(statusEvent: any) {
     return;
   }
 
+  const account = await findUniqueWhatsAppAccount(businessPhoneNumberId);
   const message = await dataStore.messages.findByPlatformMessageId(id);
 
   if (!message) {
@@ -199,6 +238,24 @@ async function updateWhatsAppMessageStatus(statusEvent: any) {
 
   if (message.platform !== 'WhatsApp' || message.direction !== 'sent') {
     console.warn('[WhatsApp Webhook] Status does not match an outgoing WhatsApp message.');
+    return;
+  }
+
+  const conversation = await dataStore.conversations.getById(
+    message.conversationId,
+  );
+
+  if (
+    !conversation ||
+    conversation.platform !== 'WhatsApp' ||
+    (
+      conversation.channelId !== account.id &&
+      conversation.channelId !== businessPhoneNumberId
+    )
+  ) {
+    console.warn(
+      `[WhatsApp Webhook] Status ${status} does not belong to the account identified by phone number ID ${businessPhoneNumberId}.`,
+    );
     return;
   }
 
@@ -240,8 +297,13 @@ async function updateWhatsAppMessageStatus(statusEvent: any) {
 
 export async function handleWhatsAppMessages(value: any) {
   if (Array.isArray(value.statuses)) {
+    const businessPhoneNumberId = value.metadata?.phone_number_id;
+
     for (const statusEvent of value.statuses) {
-      await updateWhatsAppMessageStatus(statusEvent);
+      await updateWhatsAppMessageStatus(
+        statusEvent,
+        businessPhoneNumberId,
+      );
     }
   }
 

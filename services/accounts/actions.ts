@@ -25,7 +25,6 @@ import {
   upsertAccountByOwnerPlatformId,
   getAccount,
   getAccountsByIds,
-  getWhatsAppAccounts,
   listAccounts,
   listLocalAccounts,
   getLocalAccount,
@@ -338,7 +337,18 @@ export async function getAccountsByIdsAction(ids: string[]) {
  * @returns An array of the WhatsApp accounts, serialized.
  */
 export async function getWhatsAppAccountsAction() {
-  const accounts = await getWhatsAppAccounts();
+  const accountId = await getAuthenticatedAccountId();
+  const currentAccount = await ensureCurrentAccountAction();
+
+  const owner = [accountId, currentAccount?.neupId].filter(
+    (value): value is string => Boolean(value),
+  );
+
+  const accounts = await listAccounts({
+    owner,
+    searchFilter: { platform: "WhatsApp" },
+  });
+
   return accounts.map(
     (account: NonNullable<Awaited<ReturnType<typeof getAccount>>>) =>
       serializeAccount(account)!,
@@ -373,6 +383,12 @@ export async function createConnectedAccountAction(data: {
   nameStatus?: string | null;
   metadata?: unknown;
 }) {
+  if (data.platform.trim().toLowerCase() === "whatsapp") {
+    throw new Error(
+      "WhatsApp accounts must be connected through connectWhatsAppAccountAction.",
+    );
+  }
+
   const authenticatedOwner = await getAuthenticatedAccountId();
 
   const account = await createAccount({

@@ -131,7 +131,7 @@ export async function processWhatsAppWebhook(payload: unknown) {
           context: { field },
         });
 
-        if (field === "messages") {
+        if (field === "messages" || field === "calls") {
           throw error;
         }
       }

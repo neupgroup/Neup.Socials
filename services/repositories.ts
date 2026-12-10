@@ -277,6 +277,8 @@ const stores: Record<string, Record<string, (...args: any[]) => Promise<any>>> =
   },
   /** Conversations (Prisma model `conversation`). */
   conversations: {
+    /** Finds a conversation by its internal ID. */
+    getById: (id) => model('conversation').findUnique({ where: { id } }),
     /** Finds the first conversation for a contact and channel. */
     findByContactAndChannel: (contactId, channelId) => model('conversation').findFirst({ where: { contactId, channelId } }),
     /** Creates a conversation. */
