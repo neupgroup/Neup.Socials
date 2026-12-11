@@ -158,8 +158,6 @@ export function AddAccountForm({
   const [isEmbeddedProcessing, setIsEmbeddedProcessing] = React.useState(false);
   const router = useRouter();
   const { toast } = useToast();
-  const embeddedSignupRedirectUri =
-    "https://neupgroup.com/socials/bridge/callback.v1/auth.meta";
 
   const userId = "neupkishor";
 
@@ -468,7 +466,6 @@ export function AddAccountForm({
 
         const tokenResult = await exchangeWhatsAppAccessTokenAction({
           code,
-          redirectUri: embeddedSignupRedirectUri,
         });
 
         if (!tokenResult.success) {
@@ -508,13 +505,7 @@ export function AddAccountForm({
         setIsEmbeddedProcessing(false);
       }
     },
-    [
-      embeddedSignupAssetIds,
-      embeddedSignupBusinessId,
-      embeddedSignupRedirectUri,
-      router,
-      toast,
-    ],
+    [embeddedSignupAssetIds, embeddedSignupBusinessId, router, toast],
   );
 
   React.useEffect(() => {

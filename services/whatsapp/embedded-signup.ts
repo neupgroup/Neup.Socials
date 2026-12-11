@@ -199,21 +199,17 @@ export async function addPreverifiedWhatsAppNumberAction({
  * Uses the configured Facebook application credentials to authenticate
  * the token exchange request.
  *
- * @param params The authorization code exchange parameters.
  * @param params.code The authorization code received from Embedded Signup.
- * @param params.redirectUri The redirect URI associated with the authorization request.
  * @returns A promise resolving to the token exchange result containing
  * the API response or an error message.
  */
 export async function exchangeWhatsAppAccessTokenAction({
   code,
-  redirectUri,
 }: {
   code: string;
-  redirectUri: string;
 }): Promise<ActionResult> {
-  if (!code || !redirectUri) {
-    return { success: false, error: 'Authorization code and redirect URI are required.' };
+  if (!code) {
+    return { success: false, error: 'Authorization code is required.' };
   }
 
   const clientId = process.env.SOCIALS_FACEBOOK_APP_ID;
@@ -231,7 +227,6 @@ export async function exchangeWhatsAppAccessTokenAction({
         client_id: clientId,
         client_secret: clientSecret,
         grant_type: 'authorization_code',
-        redirect_uri: redirectUri,
         code,
       }),
     });
