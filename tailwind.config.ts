@@ -11,6 +11,7 @@ export default {
   content: [
     './app/**/*.{js,ts,jsx,tsx,mdx}',
     './components/**/*.{js,ts,jsx,tsx,mdx}',
+    './@neup/**/*.{js,ts,jsx,tsx,mdx}',
     './.neup/**/*.{js,ts,jsx,tsx,mdx}',
     './services/**/*.{js,ts,jsx,tsx,mdx}',
     './core/ai/**/*.{js,ts,jsx,tsx,mdx}',
@@ -41,10 +42,14 @@ export default {
         primary: {
           DEFAULT: 'hsl(var(--primary))',
           foreground: 'hsl(var(--primary-foreground))',
+          hover: 'var(--primary-hover)',
+          press: 'var(--primary-press)',
         },
         secondary: {
           DEFAULT: 'hsl(var(--secondary))',
           foreground: 'hsl(var(--secondary-foreground))',
+          hover: 'var(--secondary-hover)',
+          press: 'var(--secondary-press)',
         },
         muted: {
           DEFAULT: 'hsl(var(--muted))',
@@ -57,6 +62,30 @@ export default {
         destructive: {
           DEFAULT: 'hsl(var(--destructive))',
           foreground: 'hsl(var(--destructive-foreground))',
+        },
+        danger: {
+          DEFAULT: 'hsl(var(--danger) / <alpha-value>)',
+          foreground: 'hsl(var(--danger-foreground) / <alpha-value>)',
+          hover: 'var(--danger-hover)',
+          press: 'var(--danger-press)',
+        },
+        warning: {
+          DEFAULT: 'hsl(var(--warning) / <alpha-value>)',
+          foreground: 'hsl(var(--warning-foreground) / <alpha-value>)',
+          hover: 'var(--warning-hover)',
+          press: 'var(--warning-press)',
+        },
+        informatic: {
+          DEFAULT: 'hsl(var(--informatic) / <alpha-value>)',
+          foreground: 'hsl(var(--informatic-foreground) / <alpha-value>)',
+          hover: 'var(--informatic-hover)',
+          press: 'var(--informatic-press)',
+        },
+        success: {
+          DEFAULT: 'hsl(var(--success) / <alpha-value>)',
+          foreground: 'hsl(var(--success-foreground) / <alpha-value>)',
+          hover: 'var(--success-hover)',
+          press: 'var(--success-press)',
         },
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',

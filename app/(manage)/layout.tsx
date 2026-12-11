@@ -1,22 +1,10 @@
+import type { ReactNode } from 'react';
+import LayoutClient from './layout.client';
+import { loadManagementLayout } from './layout.server';
 
-import AppLayoutClient from './AppLayoutClient';
-import identityConfig from '@base/identity.json';
-import assetsConfig from '@base/assets.json';
-import { ensureCurrentAccountAction } from '@/services/accounts/actions';
-import { makeAppPath } from '@neup/core/appconfig';
+// Combine the server-loaded account data with the client navigation shell.
+export default async function ManageLayout({ children }: Readonly<{ children: ReactNode }>) {
+  const layoutData = await loadManagementLayout();
 
-export default async function AppLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
-  const account = await ensureCurrentAccountAction();
-
-  return (
-    <AppLayoutClient
-      appName={identityConfig.name}
-      appImage={makeAppPath(assetsConfig.logo.main)}
-      account={account}
-    >
-      {children}
-    </AppLayoutClient>
-  );
+  return <LayoutClient {...layoutData}>{children}</LayoutClient>;
 }

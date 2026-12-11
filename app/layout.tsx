@@ -13,21 +13,13 @@ import applicationConfig from '@base/application.json';
 import {
   getApplicationRadius,
   getGoogleFontUrl,
-  getHslChannels,
 } from '@base/application';
 
 const appBasePath = applicationConfig.basepath;
 
-const theme = {
-  primaryColor: designConfig.color.primary['500'],
-  secondaryColor: designConfig.color.secondary['500'],
-  backgroundColor: '#ffffff',
-  textColor: '#212121',
-};
-
 const appInterface = {
-  borderRadius: 'medium' as const,
-  boxShadow: '0 6px 18px rgba(15, 23, 42, 0.15)',
+  borderRadius: 'large' as const,
+  boxShadow: '0 1px 4px rgba(51, 51, 0, 0.12)',
   fontSize: '14px',
   lineHeight: '1.5',
 };
@@ -143,46 +135,9 @@ export default function RootLayout({
       <body
         className="font-body antialiased"
         style={{
-          backgroundColor: theme.backgroundColor,
-          color: theme.textColor,
           fontFamily: primaryFont,
           fontSize: appInterface.fontSize,
           lineHeight: appInterface.lineHeight,
-
-          '--background': getHslChannels(theme.backgroundColor),
-          '--foreground': getHslChannels(theme.textColor),
-
-          '--card': getHslChannels(theme.backgroundColor),
-          '--card-foreground': getHslChannels(theme.textColor),
-
-          '--popover': getHslChannels(theme.backgroundColor),
-          '--popover-foreground': getHslChannels(theme.textColor),
-
-          '--primary': getHslChannels(theme.primaryColor),
-          '--primary-foreground': getHslChannels(theme.backgroundColor),
-
-          '--secondary': getHslChannels(theme.secondaryColor),
-          '--secondary-foreground': getHslChannels(theme.textColor),
-
-          '--muted': getHslChannels(theme.secondaryColor),
-          '--muted-foreground': getHslChannels(theme.textColor),
-
-          '--accent': getHslChannels(theme.secondaryColor),
-          '--accent-foreground': getHslChannels(theme.textColor),
-
-          '--border': getHslChannels(theme.secondaryColor),
-          '--input': getHslChannels(theme.secondaryColor),
-          '--ring': getHslChannels(theme.primaryColor),
-
-          '--sidebar-background': getHslChannels(theme.backgroundColor),
-          '--sidebar-foreground': getHslChannels(theme.textColor),
-          '--sidebar-primary': getHslChannels(theme.primaryColor),
-          '--sidebar-primary-foreground': getHslChannels(theme.backgroundColor),
-
-          '--sidebar-accent': getHslChannels(theme.secondaryColor),
-          '--sidebar-accent-foreground': getHslChannels(theme.textColor),
-          '--sidebar-border': getHslChannels(theme.secondaryColor),
-          '--sidebar-ring': getHslChannels(theme.primaryColor),
 
           '--font-primary': primaryFont,
           '--font-secondary': secondaryFont,

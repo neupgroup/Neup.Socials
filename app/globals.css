@@ -4,73 +4,100 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 215 58% 11%;
+    --primary: 60 100% 10%;
+    --secondary: 60 100% 10%;
+    --background: 60 24% 96%;
+    --foreground: 60 65% 15%;
     --card: 0 0% 100%;
-    --card-foreground: 215 58% 11%;
+    --card-foreground: 60 65% 15%;
     --popover: 0 0% 100%;
-    --popover-foreground: 215 58% 11%;
-    --primary: 188 88% 41%;
+    --popover-foreground: 60 65% 15%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 200 45% 95%;
-    --secondary-foreground: 215 58% 11%;
-    --muted: 204 38% 94%;
-    --muted-foreground: 216 17% 41%;
-    --accent: 38 87% 92%;
-    --accent-foreground: 215 58% 11%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 204 30% 86%;
-    --input: 204 30% 86%;
-    --ring: 188 88% 41%;
-    --chart-1: 188 88% 41%;
-    --chart-2: 28 86% 58%;
-    --chart-3: 209 52% 35%;
-    --chart-4: 150 48% 44%;
-    --chart-5: 352 74% 61%;
-    --radius: 0.8rem;
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 215 58% 11%;
-    --sidebar-primary: 188 88% 41%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 204 38% 94%;
-    --sidebar-accent-foreground: 215 58% 11%;
-    --sidebar-border: 204 30% 86%;
-    --sidebar-ring: 188 88% 41%;
-  }
-  .dark {
-    --background: 216 42% 10%;
-    --foreground: 204 36% 95%;
-    --card: 217 41% 13%;
-    --card-foreground: 210 40% 98%;
-    --popover: 217 41% 13%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 188 78% 52%;
-    --primary-foreground: 216 42% 10%;
-    --secondary: 216 30% 19%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 216 30% 19%;
-    --muted-foreground: 212 20% 72%;
-    --accent: 216 30% 19%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 216 24% 23%;
-    --input: 216 24% 23%;
-    --ring: 188 78% 52%;
-    --chart-1: 188 78% 52%;
-    --chart-2: 28 84% 60%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 60 11% 91%;
+    --muted-foreground: 60 19% 37%;
+    --accent: 60 11% 91%;
+    --accent-foreground: 60 65% 15%;
+    --destructive: 353 62% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 149 71% 30%;
+    --informatic: 211 69% 46%;
+    --warning: 36 100% 37%;
+    --danger: 353 62% 51%;
+    --success-foreground: 0 0% 100%;
+    --informatic-foreground: 0 0% 100%;
+    --warning-foreground: 0 0% 100%;
+    --danger-foreground: 0 0% 100%;
+    --primary-hover: color-mix(in srgb, hsl(var(--primary)) 90%, black);
+    --primary-press: color-mix(in srgb, hsl(var(--primary)) 78%, black);
+    --secondary-hover: color-mix(in srgb, hsl(var(--secondary)) 90%, black);
+    --secondary-press: color-mix(in srgb, hsl(var(--secondary)) 78%, black);
+    --success-hover: color-mix(in srgb, hsl(var(--success)) 90%, black);
+    --success-press: color-mix(in srgb, hsl(var(--success)) 78%, black);
+    --informatic-hover: color-mix(in srgb, hsl(var(--informatic)) 90%, black);
+    --informatic-press: color-mix(in srgb, hsl(var(--informatic)) 78%, black);
+    --warning-hover: color-mix(in srgb, hsl(var(--warning)) 90%, black);
+    --warning-press: color-mix(in srgb, hsl(var(--warning)) 78%, black);
+    --danger-hover: color-mix(in srgb, hsl(var(--danger)) 90%, black);
+    --danger-press: color-mix(in srgb, hsl(var(--danger)) 78%, black);
+    --border: 60 11% 82%;
+    --input: 60 11% 82%;
+    --ring: 60 11% 55%;
+    --chart-1: 220 70% 50%;
+    --chart-2: 160 60% 45%;
     --chart-3: 30 80% 55%;
-    --chart-4: 150 48% 44%;
+    --chart-4: 280 65% 60%;
     --chart-5: 340 75% 55%;
-    --sidebar-background: 217 41% 13%;
-    --sidebar-foreground: 210 40% 98%;
-    --sidebar-primary: 188 78% 52%;
-    --sidebar-primary-foreground: 216 42% 10%;
-    --sidebar-accent: 216 30% 19%;
-    --sidebar-accent-foreground: 210 40% 98%;
-    --sidebar-border: 216 24% 23%;
-    --sidebar-ring: 188 78% 52%;
+    --radius: 1.25rem;
+    --sidebar-background: 60 24% 96%;
+    --sidebar-foreground: 60 65% 15%;
+    --sidebar-primary: 60 100% 10%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 60 11% 91%;
+    --sidebar-accent-foreground: 60 65% 15%;
+    --sidebar-border: 60 11% 82%;
+    --sidebar-ring: 60 11% 55%;
+  }
+
+  .dark,
+  [data-theme="dark"] {
+    --background: 60 65% 15%;
+    --foreground: 60 24% 96%;
+    --card: 60 48% 19%;
+    --card-foreground: 60 24% 96%;
+    --popover: 60 48% 19%;
+    --popover-foreground: 60 24% 96%;
+    --primary-foreground: 0 0% 100%;
+    --secondary-foreground: 0 0% 100%;
+    --muted: 60 48% 19%;
+    --muted-foreground: 60 13% 74%;
+    --accent: 60 48% 19%;
+    --accent-foreground: 60 24% 96%;
+    --destructive: 353 62% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --success-hover: color-mix(in srgb, hsl(var(--success)) 88%, white);
+    --success-press: color-mix(in srgb, hsl(var(--success)) 76%, white);
+    --informatic-hover: color-mix(in srgb, hsl(var(--informatic)) 88%, white);
+    --informatic-press: color-mix(in srgb, hsl(var(--informatic)) 76%, white);
+    --warning-hover: color-mix(in srgb, hsl(var(--warning)) 88%, white);
+    --warning-press: color-mix(in srgb, hsl(var(--warning)) 76%, white);
+    --danger-hover: color-mix(in srgb, hsl(var(--danger)) 88%, white);
+    --danger-press: color-mix(in srgb, hsl(var(--danger)) 76%, white);
+    --primary-hover: color-mix(in srgb, hsl(var(--primary)) 88%, white);
+    --primary-press: color-mix(in srgb, hsl(var(--primary)) 78%, white);
+    --secondary-hover: color-mix(in srgb, hsl(var(--secondary)) 88%, white);
+    --secondary-press: color-mix(in srgb, hsl(var(--secondary)) 78%, white);
+    --border: 60 29% 28%;
+    --input: 60 29% 28%;
+    --ring: 60 13% 65%;
+    --sidebar-background: 60 65% 15%;
+    --sidebar-foreground: 60 24% 96%;
+    --sidebar-primary: 60 100% 10%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 60 48% 19%;
+    --sidebar-accent-foreground: 60 24% 96%;
+    --sidebar-border: 60 29% 28%;
+    --sidebar-ring: 60 13% 65%;
   }
 }
 
@@ -89,6 +116,62 @@
 
   .shadow-configured {
     box-shadow: var(--box-shadow);
+  }
+
+  .manage-sidebar-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, hsl(var(--primary)) 28%, transparent) transparent;
+    scrollbar-gutter: stable;
+  }
+
+  .manage-sidebar-scrollbar::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .manage-sidebar-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+    margin-block: 10px;
+  }
+
+  .manage-sidebar-scrollbar::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: color-mix(in srgb, hsl(var(--primary)) 25%, transparent);
+    background-clip: content-box;
+  }
+
+  .manage-sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in srgb, hsl(var(--primary)) 45%, transparent);
+    background-clip: content-box;
+  }
+
+  .management-content {
+    --cards-shadow: 0 1px 4px color-mix(in srgb, hsl(var(--foreground)) 12%, transparent);
+  }
+
+  .management-content .management-card,
+  .management-content .cards-shadow {
+    box-shadow: var(--cards-shadow);
+  }
+
+  .management-content .management-card {
+    border-radius: 1.35rem 1.35rem 1rem 1rem;
+    border-color: transparent !important;
+  }
+
+  .management-content [class~="bg-card"] > div:first-child > svg {
+    box-sizing: content-box;
+    flex: none;
+    padding: 0.65rem;
+    border: 1px solid color-mix(in srgb, hsl(var(--primary)) 12%, transparent);
+    border-radius: 0.85rem;
+    background: color-mix(in srgb, hsl(var(--primary)) 8%, white);
+    color: hsl(var(--primary));
+  }
+
+  .dark .management-content [class~="bg-card"] > div:first-child > svg,
+  [data-theme="dark"] .management-content [class~="bg-card"] > div:first-child > svg {
+    background: color-mix(in srgb, hsl(var(--primary)) 18%, hsl(var(--card)));
   }
 }
 

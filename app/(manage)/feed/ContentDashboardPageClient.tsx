@@ -104,6 +104,14 @@ const PlatformIcon = ({ platform }: { platform: string }) => {
 
 const PAGE_SIZE = 15;
 
+// Return the guide-defined corner radius for a card's position in a group.
+const getPostCardCorners = (index: number, count: number) => {
+  if (count === 1) return 'rounded-[24px]';
+  if (index === 0) return 'rounded-t-[24px] rounded-b-[6px]';
+  if (index === count - 1) return 'rounded-t-[6px] rounded-b-[24px]';
+  return 'rounded-[6px]';
+};
+
 export default function ContentDashboardPageClient() {
   const [posts, setPosts] = React.useState<Post[]>([]);
   const [accounts, setAccounts] = React.useState<any[]>([]);
@@ -303,27 +311,39 @@ React.useEffect(() => {
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 gap-4">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Card key={i} className="animate-pulse">
-              <CardContent className="p-4 flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <div className="h-10 w-10 rounded-full bg-muted"></div>
-                  <div>
-                    <div className="h-5 w-40 rounded-md bg-muted"></div>
-                    <div className="h-4 w-24 mt-1 rounded-md bg-muted"></div>
-                  </div>
+        <div className="grid grid-cols-1">
+          <div className="space-y-1">
+            <Card className="animate-pulse rounded-t-[24px] rounded-b-[6px] border-0 bg-card shadow-none">
+              <CardContent className="flex min-h-[110px] items-center justify-center gap-4 p-4">
+                <div className="h-8 w-8 rounded-full bg-muted" />
+                <div className="space-y-2 text-center">
+                  <div className="mx-auto h-5 w-40 rounded-md bg-muted" />
+                  <div className="mx-auto h-4 w-64 max-w-full rounded-md bg-muted" />
                 </div>
-                <div className="h-8 w-24 rounded-md bg-muted"></div>
               </CardContent>
             </Card>
-          ))}
+            {Array.from({ length: 3 }).map((_, index) => (
+              <Card key={index} className={`animate-pulse mt-1 border-0 bg-card shadow-none ${getPostCardCorners(index + 1, 4)}`}>
+                <CardContent className="flex min-h-[88px] items-center justify-between gap-4 p-4">
+                  <div className="flex min-w-0 items-center gap-4">
+                    <div className="h-10 w-10 shrink-0 rounded-full bg-muted" />
+                    <div className="space-y-2">
+                      <div className="h-5 w-48 max-w-full rounded-md bg-muted" />
+                      <div className="h-4 w-36 max-w-full rounded-md bg-muted" />
+                    </div>
+                  </div>
+                  <div className="h-8 w-8 shrink-0 rounded-md bg-muted" />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4">
+        <div className="grid grid-cols-1">
+          <div className="space-y-1">
           <Card
             key="add-new-post"
-            className="hover:shadow-md transition-shadow cursor-pointer border-dashed border-2 hover:border-primary"
+            className={`rounded-t-[24px] border-0 bg-card shadow-none ${posts.length === 0 ? 'rounded-b-[24px]' : 'rounded-b-[6px]'} transition-[border-radius,background-color] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none`}
           >
             <Link href="/feed/create" className="block">
               <CardContent className="p-4 flex items-center justify-center text-center h-full min-h-[110px]">
@@ -339,12 +359,12 @@ React.useEffect(() => {
           </Card>
 
           {posts.length === 0 ? (
-            <Card>
+            <Card className="mt-1 rounded-[24px] border-0 bg-card shadow-none">
               <CardContent className="p-8 text-center text-muted-foreground">No posts found for your search term.</CardContent>
             </Card>
           ) : (
-            posts.map((post) => (
-              <Card key={post.id} className="hover:shadow-md transition-shadow">
+            posts.map((post, index) => (
+              <Card key={post.id} className={`mt-1 border-0 bg-card shadow-none ${getPostCardCorners(index + 1, posts.length + 1)} transition-[border-radius,background-color] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none`}>
                 <CardContent className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                   <Link href={`/feed/${post.id}`} className="flex items-center gap-4 flex-1 overflow-hidden">
                     <div className="bg-muted p-3 rounded-full">
@@ -472,6 +492,7 @@ React.useEffect(() => {
               </Card>
             ))
           )}
+          </div>
         </div>
       )}
 

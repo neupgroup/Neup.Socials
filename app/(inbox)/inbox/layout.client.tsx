@@ -9,30 +9,23 @@ import {
     Star,
     Trash2,
     Search,
-    Filter,
-    MessageSquareText,
     Hash,
     Bell,
-    Menu,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
-import {
-    Sidebar,
-    SidebarProvider,
-} from '@neup/components/ui/sidebar';
 import { NavButton } from '@neup/components/ui/navbutton';
-import { Button } from '@neup/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@neup/components/ui/avatar';
 import { Input } from '@neup/components/ui/input';
 import { Badge } from '@neup/components/ui/badge';
-import { Sheet, SheetContent } from '@neup/components/ui/sheet';
-import { Userbar } from '@neup/components/elements/userbar';
 import { formatDistanceToNow } from 'date-fns';
 import { listConversationsAction } from '@/services/conversations/actions';
 import type { ConversationFilter } from '@/services/conversations';
 import { listInstagramConversationsAction } from '@/services/conversations/actions';
 import identityConfig from '@base/identity.json';
+import assetsConfig from '@base/assets.json';
+import { HeaderAddSidebarFullScreenV1 } from '@neup/components/layout/header.addSidebar.fullScreen.v1';
+import { makeAppPath } from '@neup/core/appconfig';
 
 const inboxNavItems = [
     { href: '/inbox', filter: undefined, icon: MessageSquare, label: 'All Messages' },
@@ -143,22 +136,13 @@ function InboxSidebarContent({
 
     return (
         <div className="flex h-full flex-col bg-background">
-            <div className="border-b border-border p-5">
-                <Link href="/home" className="flex items-center gap-2">
-                    <div className="flex items-center justify-center size-8 bg-primary rounded-lg text-primary-foreground">
-                        <MessageSquareText className="size-5" />
-                    </div>
-                    <span className="font-semibold text-lg">{identityConfig.name}</span>
-                </Link>
-            </div>
-
             <div
                 ref={scrollRef}
                 onScroll={handleScroll}
-                className="flex-1 space-y-6 overflow-y-auto p-3"
+                className="flex-1 overflow-y-auto p-3"
             >
                 {/* Search Bar */}
-                <div className="px-3 py-2">
+                <div className="px-3 pt-2">
                     <div className="relative">
                         <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                         <Input
@@ -170,8 +154,8 @@ function InboxSidebarContent({
                 </div>
 
                 {/* Navigation Items */}
-                <section className="space-y-2">
-                    <p className="px-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+                <section className="space-y-1 pt-4">
+                    <p className="px-3 text-xs font-semibold uppercase text-muted-foreground">
                         Messages
                     </p>
                     <div className="space-y-1">
@@ -185,7 +169,7 @@ function InboxSidebarContent({
                                             : pathname === item.href
                                     }
                                     variant="tertiary"
-                                    className="w-full justify-start hover:!bg-transparent hover:!text-foreground active:!bg-transparent active:!text-foreground data-[active=true]:!bg-primary/20 data-[active=true]:!text-primary data-[active=true]:hover:!bg-primary/30"
+                                    className="w-full justify-start rounded-lg px-3 py-2 text-sm transition-[background-color,color,transform] duration-150 hover:!bg-muted hover:!text-foreground active:scale-[0.98] active:!bg-primary/20 active:!text-primary data-[active=true]:!bg-primary/15 data-[active=true]:!font-semibold data-[active=true]:!text-primary"
                                     onClick={() => router.push(item.href)}
                                 >
                                     <item.icon className="h-4 w-4" />
@@ -209,8 +193,8 @@ function InboxSidebarContent({
                 </section>
 
                 {/* Filter Tags */}
-                <section className="space-y-2">
-                    <p className="px-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+                <section className="space-y-1 pt-4">
+                    <p className="px-3 text-xs font-semibold uppercase text-muted-foreground">
                         Filters
                     </p>
                     <div>
@@ -231,8 +215,8 @@ function InboxSidebarContent({
                 </section>
 
                 {/* Channel Tags */}
-                <section className="space-y-2">
-                    <p className="px-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+                <section className="space-y-1 pt-4">
+                    <p className="px-3 text-xs font-semibold uppercase text-muted-foreground">
                         Channels
                     </p>
                     <div>
@@ -262,8 +246,8 @@ function InboxSidebarContent({
                 </section>
 
                 {/* Conversations List */}
-                <section className="space-y-2">
-                    <p className="px-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+                <section className="space-y-1 pt-4">
+                    <p className="px-3 text-xs font-semibold uppercase text-muted-foreground">
                         Conversations
                     </p>
                     <div>
@@ -289,10 +273,10 @@ function InboxSidebarContent({
                                         className="block"
                                     >
                                         <div
-                                            className={`flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors cursor-pointer ${
+                                            className={`flex items-start gap-3 rounded-lg px-3 py-2.5 cursor-pointer transition-[background-color,color,transform] duration-150 active:scale-[0.99] active:bg-primary/20 active:text-primary ${
                                                 pathname === `/inbox/${conversation.id}`
-                                                    ? 'bg-accent'
-                                                    : 'hover:bg-accent'
+                                                    ? 'bg-primary/15 font-semibold text-primary'
+                                                    : 'hover:bg-muted'
                                             }`}
                                         >
                                             <div className="relative flex-shrink-0">
@@ -356,19 +340,12 @@ function InboxSidebarContent({
                 </section>
             </div>
 
-            <div className="border-t border-border p-4">
-                <Userbar
-                    displayName={account?.displayName ?? ''}
-                    displayImage={account?.displayImage}
-                    neupid={account?.neupId ?? ''}
-                    className="w-full justify-end"
-                />
-            </div>
         </div>
     );
 }
 
-function InboxLayoutClientContent({
+// Load and render inbox navigation state around the active inbox page.
+function InboxLayoutContent({
     children,
     initialAccount,
 }: Readonly<{
@@ -385,7 +362,6 @@ function InboxLayoutClientContent({
     const [loading, setLoading] = React.useState(true);
     const [loadingMore, setLoadingMore] = React.useState(false);
     const [hasMore, setHasMore] = React.useState(true);
-    const [mobileOpen, setMobileOpen] = React.useState(false);
     const [account] = React.useState<CurrentAccount>(initialAccount);
     const [allMessagesCount, setAllMessagesCount] = React.useState(0);
     const [unreadCount, setUnreadCount] = React.useState(0);
@@ -489,84 +465,38 @@ function InboxLayoutClientContent({
         };
     }, [platform, filter, fetchConversations]);
 
+    const brand = (
+        <Link href="/home" className="flex min-w-0 items-center gap-2 font-semibold text-foreground" aria-label={`${identityConfig.name} home`}>
+            <img src={makeAppPath(assetsConfig.logo.main)} alt="" className="h-9 w-9 shrink-0 object-contain" />
+            <span className="truncate">{identityConfig.name}</span>
+        </Link>
+    );
+
     return (
-        <SidebarProvider>
-            <div className="flex min-h-screen w-full">
-                {/* Desktop Sidebar */}
-                <Sidebar className="hidden md:flex border-r">
-                    <InboxSidebarContent
-                        pathname={pathname}
-                        conversations={conversations}
-                        loading={loading}
-                        loadingMore={loadingMore}
-                        hasMore={hasMore}
-                        account={account}
-                        platform={platform}
-                        filter={filter}
-                        allMessagesCount={allMessagesCount}
-                        unreadCount={unreadCount}
-                        onLoadMore={() => void loadMoreConversations()}
-                    />
-                </Sidebar>
-
-                {/* Mobile Sheet Sidebar */}
-                <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-                    <SheetContent side="left" className="p-0 w-80">
-                        <div className="flex flex-col h-full">
-                            <InboxSidebarContent
-                                pathname={pathname}
-                                conversations={conversations}
-                                loading={loading}
-                                loadingMore={loadingMore}
-                                hasMore={hasMore}
-                                account={account}
-                                platform={platform}
-                                filter={filter}
-                                allMessagesCount={allMessagesCount}
-                                unreadCount={unreadCount}
-                                onLoadMore={() => void loadMoreConversations()}
-                            />
-                        </div>
-                    </SheetContent>
-                </Sheet>
-
-                {/* Main Content */}
-                <main className="flex-1">
-                    {/* Mobile Header */}
-                    <header className="sticky top-0 z-10 flex md:hidden h-14 items-center gap-4 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 px-4">
-                        <Button
-                            type="ghost" variant="tertiary"
-                            size="icon"
-                            className="md:hidden"
-                            onClick={() => setMobileOpen(true)}
-                        >
-                            <Menu className="h-5 w-5" />
-                        </Button>
-
-                        <h1 className="text-lg font-semibold">Inbox</h1>
-
-                        <div className="ml-auto flex items-center gap-2">
-                            <Button type="ghost" variant="tertiary" size="icon">
-                                <Search className="h-4 w-4" />
-                            </Button>
-
-                            <Userbar
-                                displayName={account?.displayName ?? ''}
-                                displayImage={account?.displayImage}
-                                neupid={account?.neupId ?? ''}
-                            />
-                        </div>
-                    </header>
-
-                    {/* Page Content */}
-                    <div className="flex-1">{children}</div>
-                </main>
-            </div>
-        </SidebarProvider>
+        <HeaderAddSidebarFullScreenV1
+            brand={brand}
+            profileHref="/settings"
+            profile={{ displayName: account?.displayName ?? 'My Account', displayImage: account?.displayImage ?? null, neupId: account?.neupId ?? null }}
+            navigation={<InboxSidebarContent
+                pathname={pathname}
+                conversations={conversations}
+                loading={loading}
+                loadingMore={loadingMore}
+                hasMore={hasMore}
+                account={account}
+                platform={platform}
+                filter={filter}
+                allMessagesCount={allMessagesCount}
+                unreadCount={unreadCount}
+                onLoadMore={() => void loadMoreConversations()}
+            />}
+        >
+            {children}
+        </HeaderAddSidebarFullScreenV1>
     );
 }
 
-export default function InboxLayoutClient(
+export default function LayoutClient(
     props: Readonly<{
         children: React.ReactNode;
         initialAccount: CurrentAccount;
@@ -574,7 +504,7 @@ export default function InboxLayoutClient(
 ) {
     return (
         <React.Suspense fallback={null}>
-            <InboxLayoutClientContent {...props} />
+            <InboxLayoutContent {...props} />
         </React.Suspense>
     );
 }

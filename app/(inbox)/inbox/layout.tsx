@@ -1,10 +1,10 @@
-'use server';
+import type { ReactNode } from 'react';
+import LayoutClient from './layout.client';
+import { loadInboxLayout } from './layout.server';
 
-import type React from 'react';
-import { ensureCurrentAccountAction } from '@/services/accounts/actions';
-import InboxLayoutClient from './InboxLayoutClient';
+// Combine server account data with the client inbox shell.
+export default async function InboxLayout({ children }: Readonly<{ children: ReactNode }>) {
+  const layoutData = await loadInboxLayout();
 
-export default async function InboxLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-    const account = await ensureCurrentAccountAction();
-    return <InboxLayoutClient initialAccount={account}>{children}</InboxLayoutClient>;
+  return <LayoutClient initialAccount={layoutData.account}>{children}</LayoutClient>;
 }
