@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, CalendarCheck2, MessageCircle, Share2, ThumbsUp, Us
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@neup/components/ui/card';
 import Link from 'next/link';
 import { Button } from '@neup/components/ui/button';
-import { getFacebookInteractions, type InteractionItem } from '@/services/facebook/interactions';
+import { getFacebookInteractions } from '@/services/facebook/interactions';
 import { ensureCurrentAccountAction } from '@/services/accounts/actions';
 
 const overviewData = [
@@ -13,6 +13,7 @@ const overviewData = [
   { title: 'New Messages', value: '89', change: '+5.0%', icon: MessageCircle },
 ];
 
+// Format a recent activity timestamp as a short relative label.
 function relativeTime(value: string) {
   const elapsed = Math.max(0, Date.now() - new Date(value).getTime());
   const minutes = Math.floor(elapsed / 60000);
@@ -85,19 +86,18 @@ export default async function DashboardPage() {
             <h2 className="text-xl font-semibold">Live Activity Feed</h2>
             <p className="mt-1 text-sm text-muted-foreground">Prioritized events from your connected platforms.</p>
           </div>
-          <div className="space-y-0">
+          <div className="space-y-1">
             {recentActivity.length === 0 ? (
-              <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No interactions have been recorded yet.</div>
+              <div className="rounded-[24px] bg-card p-4 text-center text-sm text-muted-foreground">No interactions have been recorded yet.</div>
             ) : recentActivity.map((activity, index) => {
               const isFirst = index === 0;
               const isLast = index === recentActivity.length - 1;
               const cardCorners = recentActivity.length === 1
-                ? 'rounded-xl'
-                : `${isFirst ? 'rounded-t-xl' : ''} ${isLast ? 'rounded-b-xl' : ''} ${!isFirst && !isLast ? 'rounded-none' : ''}`;
-              const cardBorder = isFirst ? 'border' : 'border-x border-b border-t-0';
+                ? 'rounded-[24px]'
+                : `${isFirst ? 'rounded-t-[24px] rounded-b-[6px]' : ''} ${isLast ? 'rounded-t-[6px] rounded-b-[24px]' : ''} ${!isFirst && !isLast ? 'rounded-[6px]' : ''}`;
 
               return (
-                <div key={activity.id} className={`flex flex-col gap-3 ${cardBorder} border-border/60 bg-card p-4 sm:flex-row sm:items-center sm:justify-between ${cardCorners}`}>
+                <div key={activity.id} className={`flex flex-col gap-3 bg-card p-4 text-card-foreground transition-[border-radius,background-color] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${cardCorners}`}>
                   <div className="space-y-1">
                     <p className="text-sm text-foreground">{activity.title}</p>
                     <p className="text-sm text-muted-foreground">{activity.content}</p>

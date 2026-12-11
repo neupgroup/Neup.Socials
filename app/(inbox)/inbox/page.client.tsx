@@ -17,6 +17,35 @@ import { Card, CardContent, CardHeader, CardTitle } from '@neup/components/ui/ca
 import { Textarea } from '@neup/components/ui/textarea';
 import { Badge } from '@neup/components/ui/badge';
 
+// Return the card guide's corner radius for an item in its visual group.
+function getInboxCardCorners(index: number, count: number) {
+  if (count === 1) return 'rounded-[24px]';
+  if (index === 0) return 'rounded-t-[24px] rounded-b-[6px]';
+  if (index === count - 1) return 'rounded-t-[6px] rounded-b-[24px]';
+  return 'rounded-[6px]';
+}
+
+// Show borderless grouped card surfaces while the Facebook inbox feed loads.
+function FacebookInboxFeedSkeleton() {
+  return (
+    <div className="space-y-1" aria-label="Loading Facebook inbox feed" role="status">
+      {Array.from({ length: 4 }, (_, index) => (
+        <div key={index} className={`animate-pulse bg-card p-4 ${getInboxCardCorners(index, 4)} ${index > 0 ? 'mt-1' : ''}`}>
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 shrink-0 rounded-full bg-muted" />
+            <div className="flex-1 space-y-2">
+              <div className="h-4 w-48 max-w-full rounded bg-muted" />
+              <div className="h-3 w-32 rounded bg-muted/70" />
+            </div>
+          </div>
+          <div className="mt-4 h-4 w-full rounded bg-muted/70" />
+          <div className="mt-2 h-4 w-2/3 rounded bg-muted/70" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function InboxPageClient() {
   const searchParams = useSearchParams();
   const viewType = searchParams.get('type');
@@ -183,8 +212,8 @@ export default function InboxPageClient() {
           </div>
 
           {!commentView || (commentView && !commentView.success) ? (
-            <Card>
-              <CardContent className="py-6 text-sm text-muted-foreground">
+            <Card className="rounded-[24px] border-0 bg-card shadow-none">
+              <CardContent className="p-4 text-sm text-muted-foreground">
                 {commentView?.error || 'Loading comment details...'}
               </CardContent>
             </Card>
@@ -234,11 +263,11 @@ export default function InboxPageClient() {
                 </div>
               </div>
 
-              <Card>
+              <Card className="rounded-[24px] border-0 bg-card shadow-none">
                 <CardHeader>
                   <CardTitle>Reply</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-3">
+                <CardContent className="space-y-3 p-4 pt-0">
                   {!commentView.canReply ? (
                     <p className="text-sm text-muted-foreground">Reply window expired for this comment.</p>
                   ) : (
@@ -294,19 +323,16 @@ export default function InboxPageClient() {
           </div>
 
           {loading ? (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Loading Facebook inbox feed...</span>
-            </div>
+            <FacebookInboxFeedSkeleton />
           ) : facebookItems.length === 0 ? (
-            <div className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
+            <div className="rounded-[24px] bg-card p-4 text-sm text-muted-foreground">
               No Facebook page messages or comments found. Make sure page tokens include permissions for messages and
               comment access.
             </div>
           ) : (
-            <div className="space-y-3">
-              {facebookItems.map((item) => (
-                <div key={item.id} className="rounded-lg border bg-card p-4">
+            <div className="space-y-1">
+              {facebookItems.map((item, index) => (
+                <div key={item.id} className={`rounded-[24px] bg-card p-4 text-card-foreground transition-[border-radius,background-color] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${getInboxCardCorners(index, facebookItems.length)} ${index > 0 ? 'mt-1' : ''}`}>
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-start gap-3 min-w-0">
                       {item.fromProfilePic ? (

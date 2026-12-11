@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import InboxPageClient from './InboxPageClient';
+import InboxPageClient from './page.client';
 
 export default function InboxPage() {
   return (

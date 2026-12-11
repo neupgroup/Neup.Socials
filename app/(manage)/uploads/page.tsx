@@ -38,6 +38,14 @@ const formatBytes = (bytes: number, decimals = 2) => {
 
 const PAGE_SIZE = 10;
 
+// Return the card guide's corner radius for an item in its visual group.
+function getUploadCardCorners(index: number, count: number) {
+  if (count === 1) return 'rounded-[24px]';
+  if (index === 0) return 'rounded-t-[24px] rounded-b-[6px]';
+  if (index === count - 1) return 'rounded-t-[6px] rounded-b-[24px]';
+  return 'rounded-[6px]';
+}
+
 export default function UploadsPage() {
   const [uploads, setUploads] = React.useState<UploadRecord[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -108,9 +116,9 @@ export default function UploadsPage() {
       </div>
 
        {loading ? (
-        <div className="grid grid-cols-1 gap-4">
+        <div className="space-y-1">
             {Array.from({length: 3}).map((_, i) => (
-                <Card key={i} className="animate-pulse">
+                <Card key={i} className={`animate-pulse border-0 bg-card shadow-none ${getUploadCardCorners(i, 3)} ${i > 0 ? 'mt-1' : ''}`}>
                     <CardContent className="p-4 flex items-center justify-between">
                        <div className="flex items-center gap-4">
                            <div className="h-10 w-10 rounded-full bg-muted"></div>
@@ -125,16 +133,16 @@ export default function UploadsPage() {
             ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4">
+        <div className="space-y-1">
             {uploads.length === 0 ? (
-                <Card>
+                <Card className="rounded-[24px] border-0 bg-card shadow-none">
                     <CardContent className="p-8 text-center text-muted-foreground">
                         No files have been uploaded yet.
                     </CardContent>
                 </Card>
             ) : (
-                uploads.map((upload) => (
-                    <Card key={upload.id} className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => handleCardClick(upload.id)}>
+                uploads.map((upload, index) => (
+                    <Card key={upload.id} className={`cursor-pointer border-0 bg-card shadow-none transition-[border-radius,background-color] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${getUploadCardCorners(index, uploads.length)} ${index > 0 ? 'mt-1' : ''}`} onClick={() => handleCardClick(upload.id)}>
                         <CardContent className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                             <div className="flex items-center gap-4 flex-1 overflow-hidden">
                                 <div className="bg-muted p-3 rounded-full">

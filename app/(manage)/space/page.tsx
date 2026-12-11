@@ -1,95 +1,79 @@
 'use client';
 
 import * as React from 'react';
-
-import { createSpaceAction, listAssignableAccountsAction, listSpacesAction, updateSpaceAssetsAction } from '@/services/space';
+import { useRouter } from 'next/navigation';
+import { ArrowUpRight, PlusCircle } from 'lucide-react';
+import { createSpaceAction, listSpacesAction } from '@/services/space';
 import { Button } from '@neup/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@neup/components/ui/card';
+import { Card, CardContent } from '@neup/components/ui/card';
 import { Input } from '@neup/components/ui/input';
 import { Label } from '@neup/components/ui/label';
-import { Checkbox } from '@neup/components/ui/checkbox';
 import { Badge } from '@neup/components/ui/badge';
 import { useToast } from '@neup/core/hooks/useToast';
 
 type Space = {
   id: string;
   name: string;
-  assets: Array<{
-    id: string;
-    spaceId: string;
-    platform: string;
-    assetId: string;
-  }>;
+  assets: Array<{ id: string; spaceId: string; platform: string; assetId: string }>;
 };
 
-type AssignableAccount = {
-  id: string;
-  platform: string;
-  name: string | null;
-  username: string | null;
-};
+// Return the card guide's corner radius for an item in a grouped space list.
+function getSpaceCardCorners(index: number, count: number) {
+  if (count === 1) return 'rounded-[24px]';
+  if (index === 0) return 'rounded-t-[24px] rounded-b-[6px]';
+  if (index === count - 1) return 'rounded-t-[6px] rounded-b-[24px]';
+  return 'rounded-[6px]';
+}
 
-const OWNER = 'neupkishor';
+// Render the spaces list while its data loads.
+function SpacesPageSkeleton() {
+  return (
+    <div className="space-y-1" aria-label="Loading spaces" role="status">
+      <Card className="animate-pulse rounded-t-[24px] rounded-b-[6px] border-0 bg-card shadow-none">
+        <CardContent className="space-y-3 p-4">
+          <div className="h-5 w-32 rounded bg-muted" />
+          <div className="h-4 w-64 max-w-full rounded bg-muted/70" />
+          <div className="h-10 w-full max-w-md rounded bg-muted/70" />
+        </CardContent>
+      </Card>
+      {Array.from({ length: 3 }, (_, index) => (
+        <Card key={index} className={`mt-1 animate-pulse border-0 bg-card shadow-none ${getSpaceCardCorners(index + 1, 4)}`}>
+          <CardContent className="flex min-h-20 items-center justify-between p-4">
+            <div className="space-y-2"><div className="h-5 w-40 rounded bg-muted" /><div className="h-4 w-24 rounded bg-muted/70" /></div>
+            <div className="h-5 w-8 rounded bg-muted" />
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
 
 export default function SpacePage() {
   const { toast } = useToast();
-
+  const router = useRouter();
   const [spaces, setSpaces] = React.useState<Space[]>([]);
-  const [accounts, setAccounts] = React.useState<AssignableAccount[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [creating, setCreating] = React.useState(false);
-  const [saving, setSaving] = React.useState(false);
   const [newSpaceName, setNewSpaceName] = React.useState('');
-  const [selectedSpaceId, setSelectedSpaceId] = React.useState<string>('');
-  const [selectedAssetIds, setSelectedAssetIds] = React.useState<Set<string>>(new Set());
 
-  const selectedSpace = React.useMemo(
-    () => spaces.find((space) => space.id === selectedSpaceId) ?? null,
-    [spaces, selectedSpaceId]
-  );
-
-  const fetchData = React.useCallback(async () => {
+  // Load the spaces available to the current workspace.
+  const fetchSpaces = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [spaceItems, accountItems] = await Promise.all([
-        listSpacesAction(),
-        listAssignableAccountsAction(OWNER),
-      ]);
-
-      setSpaces(spaceItems);
-      setAccounts(accountItems);
-
-      if (spaceItems.length > 0) {
-        const nextSelected = selectedSpaceId && spaceItems.some((space) => space.id === selectedSpaceId)
-          ? selectedSpaceId
-          : spaceItems[0].id;
-
-        setSelectedSpaceId(nextSelected);
-
-        const space = spaceItems.find((item) => item.id === nextSelected);
-        setSelectedAssetIds(new Set(space?.assets.map((asset) => asset.assetId) ?? []));
-      } else {
-        setSelectedSpaceId('');
-        setSelectedAssetIds(new Set());
-      }
+      setSpaces(await listSpacesAction());
     } catch (error) {
       console.error('Failed to load spaces', error);
       toast({ title: 'Failed to load spaces', variant: 'destructive' });
     } finally {
       setLoading(false);
     }
-  }, [selectedSpaceId, toast]);
+  }, [toast]);
 
   React.useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    void fetchSpaces();
+  }, [fetchSpaces]);
 
-  const handleSelectSpace = (spaceId: string) => {
-    setSelectedSpaceId(spaceId);
-    const space = spaces.find((item) => item.id === spaceId);
-    setSelectedAssetIds(new Set(space?.assets.map((asset) => asset.assetId) ?? []));
-  };
-
+  // Create a space and open its page and account assignment view.
   const handleCreateSpace = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!newSpaceName.trim()) {
@@ -100,15 +84,10 @@ export default function SpacePage() {
     setCreating(true);
     try {
       const result = await createSpaceAction(newSpaceName);
-      if (!result.success) {
-        throw new Error(result.error);
-      }
-
+      if (!result.success) throw new Error(result.error);
       setNewSpaceName('');
       toast({ title: 'Space created' });
-      await fetchData();
-      setSelectedSpaceId(result.space.id);
-      setSelectedAssetIds(new Set());
+      router.push(`/space/${result.space.id}`);
     } catch (error) {
       console.error(error);
       toast({ title: 'Failed to create space', variant: 'destructive' });
@@ -117,157 +96,54 @@ export default function SpacePage() {
     }
   };
 
-  const toggleAsset = (assetId: string, checked: boolean) => {
-    setSelectedAssetIds((prev) => {
-      const next = new Set(prev);
-      if (checked) {
-        next.add(assetId);
-      } else {
-        next.delete(assetId);
-      }
-      return next;
-    });
-  };
-
-  const handleSaveAssets = async () => {
-    if (!selectedSpaceId) {
-      toast({ title: 'Select a space first', variant: 'destructive' });
-      return;
-    }
-
-    setSaving(true);
-    try {
-      const selected = accounts
-        .filter((account) => selectedAssetIds.has(account.id))
-        .map((account) => ({
-          platform: account.platform,
-          assetId: account.id,
-        }));
-
-      const result = await updateSpaceAssetsAction(selectedSpaceId, selected);
-      if (!result.success) {
-        throw new Error(result.error);
-      }
-
-      toast({ title: 'Space assets saved' });
-      await fetchData();
-    } catch (error) {
-      console.error(error);
-      toast({ title: 'Failed to save space assets', variant: 'destructive' });
-    } finally {
-      setSaving(false);
-    }
-  };
+  const groupedCardCount = spaces.length + 1;
 
   return (
     <div className="space-y-6">
-      <div>
+      <header>
         <h1 className="text-3xl font-bold">Spaces</h1>
-        <p className="text-muted-foreground">Choose which connected accounts are grouped into each space.</p>
-      </div>
+        <p className="text-muted-foreground">Group connected pages and accounts, then manage them inside each space.</p>
+      </header>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Create Space</CardTitle>
-          <CardDescription>Create a new space and attach accounts you have permissions for.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleCreateSpace} className="flex flex-col gap-3 md:flex-row md:items-end">
-            <div className="w-full md:max-w-sm space-y-2">
-              <Label htmlFor="space-name">Space name</Label>
-              <Input
-                id="space-name"
-                value={newSpaceName}
-                onChange={(e) => setNewSpaceName(e.target.value)}
-                placeholder="Marketing Team"
-              />
-            </div>
-            <Button htmlType="submit" disabled={creating}>
-              {creating ? 'Creating...' : 'Create Space'}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-1">
-          <CardHeader>
-            <CardTitle>Available Spaces</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {loading ? (
-              <p className="text-sm text-muted-foreground">Loading spaces...</p>
-            ) : spaces.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No spaces yet.</p>
-            ) : (
-              spaces.map((space) => {
-                const active = selectedSpaceId === space.id;
-                return (
-                  <button
-                    key={space.id}
-                    type="button"
-                    onClick={() => handleSelectSpace(space.id)}
-                    className={`w-full rounded-md border px-3 py-2 text-left transition ${
-                      active ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium">{space.name}</span>
-                      <Badge variant="secondary">{space.assets.length}</Badge>
-                    </div>
-                  </button>
-                );
-              })
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Space Assets</CardTitle>
-            <CardDescription>
-              {selectedSpace ? `Assign accounts for ${selectedSpace.name}.` : 'Select a space to assign accounts.'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {!selectedSpace ? (
-              <p className="text-sm text-muted-foreground">No space selected.</p>
-            ) : accounts.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No connected accounts available.</p>
-            ) : (
-              <>
-                <div className="space-y-3">
-                  {accounts.map((account) => {
-                    const checked = selectedAssetIds.has(account.id);
-                    return (
-                      <label
-                        key={account.id}
-                        className="flex cursor-pointer items-start justify-between gap-3 rounded-md border p-3 hover:bg-muted/30"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-medium truncate">{account.name ?? account.username ?? account.id}</p>
-                          <p className="text-sm text-muted-foreground truncate">
-                            {account.platform} {account.username ? `· @${account.username}` : ''}
-                          </p>
-                        </div>
-                        <Checkbox
-                          checked={checked}
-                          onCheckedChange={(value) => toggleAsset(account.id, Boolean(value))}
-                        />
-                      </label>
-                    );
-                  })}
+      {loading ? <SpacesPageSkeleton /> : (
+        <div className="space-y-1">
+          <Card className={`border-0 bg-card shadow-none transition-[border-radius,background-color] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${getSpaceCardCorners(0, groupedCardCount)}`}>
+            <CardContent className="p-4">
+              <div className="mb-4 flex items-center gap-3">
+                <div className="rounded-full bg-muted p-2"><PlusCircle className="h-5 w-5 text-muted-foreground" /></div>
+                <div><h2 className="font-semibold">Create a space</h2><p className="text-sm text-muted-foreground">Start a group for the pages and accounts you manage.</p></div>
+              </div>
+              <form onSubmit={handleCreateSpace} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="w-full space-y-2 sm:max-w-sm">
+                  <Label htmlFor="space-name">Space name</Label>
+                  <Input id="space-name" value={newSpaceName} onChange={(event) => setNewSpaceName(event.target.value)} placeholder="Marketing Team" />
                 </div>
-                <div className="flex justify-end">
-                  <Button onClick={handleSaveAssets} disabled={saving}>
-                    {saving ? 'Saving...' : 'Save Space Assets'}
-                  </Button>
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+                <Button htmlType="submit" disabled={creating}>{creating ? 'Creating...' : 'Create Space'}</Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          {spaces.length === 0 ? (
+            <Card className="mt-1 rounded-[24px] border-0 bg-card shadow-none">
+              <CardContent className="p-8 text-center text-sm text-muted-foreground">No spaces yet. Create one above to get started.</CardContent>
+            </Card>
+          ) : spaces.map((space, index) => (
+            <button
+              key={space.id}
+              type="button"
+              onClick={() => router.push(`/space/${space.id}`)}
+              className={`mt-1 block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${getSpaceCardCorners(index + 1, groupedCardCount)}`}
+            >
+              <Card className={`border-0 bg-card text-card-foreground shadow-none transition-[border-radius,background-color] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-muted/40 motion-reduce:transition-none ${getSpaceCardCorners(index + 1, groupedCardCount)}`}>
+                <CardContent className="flex min-h-20 items-center justify-between gap-4 p-4">
+                  <div className="min-w-0"><h2 className="truncate font-semibold">{space.name}</h2><p className="mt-1 text-sm text-muted-foreground">Manage connected pages and accounts</p></div>
+                  <div className="flex shrink-0 items-center gap-3"><Badge variant="secondary">{space.assets.length} connected</Badge><ArrowUpRight className="h-4 w-4 text-muted-foreground" /></div>
+                </CardContent>
+              </Card>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -68,6 +68,14 @@ const PlatformIcon = ({ platform }: { platform: string }) => {
 
 const PAGE_SIZE = 10;
 
+// Return the card guide's corner radius for an item in a grouped account list.
+function getAccountCardCorners(index: number, count: number) {
+  if (count === 1) return 'rounded-[24px]';
+  if (index === 0) return 'rounded-t-[24px] rounded-b-[6px]';
+  if (index === count - 1) return 'rounded-t-[6px] rounded-b-[24px]';
+  return 'rounded-[6px]';
+}
+
 export default function AccountsPage() {
   const [accounts, setAccounts] = React.useState<Account[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -205,9 +213,18 @@ export default function AccountsPage() {
         </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 gap-4">
+        <div className="space-y-1">
+            <Card className="animate-pulse rounded-t-[24px] rounded-b-[6px] border-0 bg-card shadow-none">
+                <CardContent className="flex min-h-[110px] items-center justify-center gap-4 p-4">
+                    <div className="h-8 w-8 rounded-full bg-muted" />
+                    <div className="space-y-2">
+                        <div className="h-5 w-40 rounded-md bg-muted" />
+                        <div className="h-4 w-56 rounded-md bg-muted/70" />
+                    </div>
+                </CardContent>
+            </Card>
             {Array.from({length: 3}).map((_, i) => (
-                <Card key={i} className="animate-pulse">
+                <Card key={i} className={`animate-pulse mt-1 border-0 bg-card shadow-none ${getAccountCardCorners(i + 1, 4)}`}>
                     <CardContent className="p-4 flex items-center justify-between">
                        <div className="flex items-center gap-4">
                            <div className="h-10 w-10 rounded-full bg-muted"></div>
@@ -222,10 +239,10 @@ export default function AccountsPage() {
             ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4">
+        <div className="space-y-1">
             <Card
                 key="add-new-account"
-                className="hover:shadow-md transition-shadow cursor-pointer border-dashed border-2 hover:border-primary"
+                className={`cursor-pointer rounded-t-[24px] border-0 bg-card shadow-none transition-[border-radius,background-color] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${accounts.length ? 'rounded-b-[6px]' : 'rounded-b-[24px]'}`}
                 onClick={() => router.push('/accounts/add')}
             >
                 <CardContent className="p-4 flex items-center justify-center text-center h-full min-h-[110px]">
@@ -239,8 +256,8 @@ export default function AccountsPage() {
                 </CardContent>
             </Card>
 
-            {accounts.map((account) => (
-            <Card key={account.id} className="hover:shadow-md transition-shadow cursor-pointer">
+            {accounts.map((account, index) => (
+            <Card key={account.id} className={`mt-1 cursor-pointer border-0 bg-card shadow-none transition-[border-radius,background-color] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${getAccountCardCorners(index + 1, accounts.length + 1)}`}>
                 <CardContent className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div className="flex items-center gap-4 flex-1" onClick={() => handleCardClick(account.id)}>
                         <div className="bg-muted p-3 rounded-full">
