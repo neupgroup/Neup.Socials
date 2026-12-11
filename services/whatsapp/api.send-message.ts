@@ -29,7 +29,7 @@ type SendMessageResponse = {
 };
 
 /** The Meta Graph API version used for messaging requests. */
-const API_VERSION = 'v20.0';
+const API_VERSION = 'v25.0';
 
 /** The base URL for versioned Meta Graph API requests. */
 const GRAPH_API_BASE_URL = getWhatsAppGraphApiBaseUrl(API_VERSION);
@@ -79,7 +79,8 @@ export async function sendTextMessage(
   accessToken: string,
   phoneNumberId: string,
   recipientPhoneNumber: string,
-  message: string
+  message: string,
+  messagingAccountId?: string
 ): Promise<SendMessageResponse> {
   if (!phoneNumberId || !accessToken) {
     throw new Error('WhatsApp access token or phone number ID are missing.');
@@ -89,6 +90,7 @@ export async function sendTextMessage(
 
   const body = {
     messaging_product: 'whatsapp',
+    ...(messagingAccountId ? { messaging_account_id: messagingAccountId } : {}),
     to: recipientPhoneNumber,
     type: 'text',
     text: {

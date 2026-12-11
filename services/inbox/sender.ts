@@ -95,8 +95,24 @@ export async function sendReplyAction(
             }
             const accessToken = await decrypt(accountData.encryptedToken);
             const phoneNumberId = accountData.platformId;
+            const metadata =
+              accountData.metadata &&
+              typeof accountData.metadata === "object" &&
+              !Array.isArray(accountData.metadata)
+                ? (accountData.metadata as Record<string, unknown>)
+                : {};
+            const messagingAccountId =
+              typeof metadata.wabaId === "string"
+                ? metadata.wabaId
+                : undefined;
 
-            const result = await sendWhatsAppMessage(accessToken, phoneNumberId, recipientId, message);
+            const result = await sendWhatsAppMessage(
+              accessToken,
+              phoneNumberId,
+              recipientId,
+              message,
+              messagingAccountId
+            );
 
             const messageId = result.messages?.[0]?.id;
             if (!messageId) {
