@@ -59,6 +59,7 @@ export async function createOAuthState(
 export async function consumeOAuthState(
   token: string,
   expectedPlatform?: OAuthPlatform,
+  expectedUserId?: string,
 ): Promise<ConsumedOAuthState | null> {
   if (
     typeof token !== 'string' ||
@@ -72,6 +73,7 @@ export async function consumeOAuthState(
   const record = await dataStore.oauthStates.consume(
     stateHash,
     expectedPlatform,
+    expectedUserId,
   );
 
   if (!record) {

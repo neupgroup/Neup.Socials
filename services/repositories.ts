@@ -78,13 +78,14 @@ const stores: Record<string, Record<string, (...args: any[]) => Promise<any>>> =
     create: (data: any) =>
       model('oAuthState').create({ data }),
 
-    consume: async (stateHash: string, platform?: string) => {
+    consume: async (stateHash: string, platform?: string, userId?: string) => {
       const now = new Date();
 
       const result = await model('oAuthState').updateMany({
         where: {
           stateHash,
           ...(platform ? { platform } : {}),
+          ...(userId ? { userId } : {}),
           consumedAt: null,
           expiresAt: { gt: now },
         },

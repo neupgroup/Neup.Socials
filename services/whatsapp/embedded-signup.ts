@@ -75,7 +75,7 @@ export async function validateWhatsAppEmbeddedSignupStateAction({
 
   try {
     const authenticatedUserId = await getAuthenticatedAccountId();
-    const consumedState = await consumeOAuthState(state, 'WhatsApp');
+    const consumedState = await consumeOAuthState(state, 'WhatsApp', authenticatedUserId);
 
     if (
       !consumedState ||
