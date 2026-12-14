@@ -59,3 +59,5 @@ firestore-debug.log
 .neup/logica
 
 @neup
+# Private WhatsApp customer media
+/.private/
