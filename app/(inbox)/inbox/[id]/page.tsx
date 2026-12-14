@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import { Avatar, AvatarFallback, AvatarImage } from '@neup/components/ui/avatar';
 import { Input } from '@neup/components/ui/input';
 import { Button } from '@neup/components/ui/button';
-import { Send, Loader2, Twitter, Facebook, Linkedin, MoreVertical, Phone, Video, Info, ExternalLink, Play, Reply, Check, CheckCheck, AlertCircle } from 'lucide-react';
+import { Send, Loader2, Twitter, Facebook, Linkedin, MoreVertical, Phone, Video, Info, ExternalLink, Play, Reply, Check, CheckCheck, AlertCircle, Paperclip, X } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { sendReplyAction } from '@/services/inbox/sender';
 import { useToast } from '@neup/core/hooks/useToast';
@@ -34,7 +34,21 @@ type Message = {
     sender: 'user' | 'agent';
     timestamp: string | null;
     status?: 'sent' | 'delivered' | 'read' | 'failed';
-  attachments?: Array<{ type?: string; url?: string; media_url?: string; thumbnail_url?: string; title?: string }>;
+  attachments?: Array<{
+        type?: string;
+        url?: string;
+        media_url?: string;
+        thumbnail_url?: string;
+        title?: string;
+        storageKey?: string;
+        mimeType?: string;
+        fileName?: string;
+        fileSize?: number;
+        caption?: string;
+        voice?: boolean;
+        reason?: string;
+        maxSize?: number;
+    }>;
   replyTo?: { id: string; text: string };
 };
 
@@ -92,57 +106,281 @@ function ConversationComposer({
     reply = '',
     onReplyChange,
     onSubmit,
+    onSubmitMedia,
     sending = false,
     replyingTo,
     onCancelReply,
     disabled = false,
     placeholder = 'Type your message...',
+    platform,
+    selectedFile,
+    onFileChange,
 }: {
     reply?: string;
     onReplyChange?: (value: string) => void;
     onSubmit?: () => void;
+    onSubmitMedia?: () => void;
     sending?: boolean;
     replyingTo?: Message | null;
     onCancelReply?: () => void;
     disabled?: boolean;
     placeholder?: string;
+    platform?: string;
+    selectedFile?: File | null;
+    onFileChange?: (file: File | null) => void;
 }) {
+    const isWhatsApp = platform === 'WhatsApp';
+
     return (
         <div className="sticky bottom-0 z-20 shrink-0 border-t bg-background p-4">
-            {replyingTo ? <div className="mb-2 flex items-center justify-between rounded-md border-l-2 border-primary bg-muted px-3 py-2 text-xs"><span className="truncate">Replying to: {replyingTo.text || 'Unsupported message'}</span><Button htmlType="button" type="ghost" variant="tertiary" size="sm" onClick={onCancelReply}>Cancel</Button></div> : null}
+            {replyingTo ? (
+                <div className="mb-2 flex items-center justify-between rounded-md border-l-2 border-primary bg-muted px-3 py-2 text-xs">
+                    <span className="truncate">Replying to: {replyingTo.text || 'Unsupported message'}</span>
+                    <Button htmlType="button" type="ghost" variant="tertiary" size="sm" onClick={onCancelReply}>
+                        Cancel
+                    </Button>
+                </div>
+            ) : null}
+
+            {selectedFile && isWhatsApp ? (
+                <div className="mb-2 flex items-center justify-between gap-2 rounded-md border bg-muted px-3 py-2 text-xs">
+                    <span className="min-w-0 truncate">{selectedFile.name}</span>
+                    <Button
+                        htmlType="button"
+                        type="ghost"
+                        variant="tertiary"
+                        size="icon"
+                        onClick={() => onFileChange?.(null)}
+                        disabled={sending}
+                        aria-label="Remove selected attachment"
+                    >
+                        <X className="h-4 w-4" />
+                    </Button>
+                </div>
+            ) : null}
+
             <form
                 onSubmit={(event) => {
                     event.preventDefault();
-                    onSubmit?.();
+
+                    if (isWhatsApp && selectedFile) {
+                        onSubmitMedia?.();
+                    } else {
+                        onSubmit?.();
+                    }
                 }}
                 className="flex gap-2"
             >
+                {isWhatsApp ? (
+                    <label
+                        className={`inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-md border hover:bg-muted ${
+                            disabled || sending ? 'pointer-events-none opacity-50' : ''
+                        }`}
+                        title="Attach WhatsApp media"
+                    >
+                        <Paperclip className="h-4 w-4" />
+                        <input
+                            type="file"
+                            className="sr-only"
+                            accept=".jpg,.jpeg,.png,.mp4,.aac,.m4a,.mp3,.amr,.ogg,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
+                            disabled={disabled || sending}
+                            onChange={(event) => {
+                                onFileChange?.(event.target.files?.[0] ?? null);
+                                event.currentTarget.value = '';
+                            }}
+                        />
+                    </label>
+                ) : null}
+
                 <Input
-                    placeholder={placeholder}
+                    placeholder={selectedFile ? 'Add an optional caption...' : placeholder}
                     value={reply}
                     onChange={(event) => onReplyChange?.(event.target.value)}
                     disabled={disabled || sending}
                     className="flex-1"
                 />
-                <Button htmlType="submit" disabled={disabled || sending || !reply.trim()}>
-                    {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+
+                <Button
+                    htmlType="submit"
+                    disabled={
+                        disabled ||
+                        sending ||
+                        (!reply.trim() && !(isWhatsApp && selectedFile))
+                    }
+                >
+                    {sending
+                        ? <Loader2 className="h-4 w-4 animate-spin" />
+                        : <Send className="h-4 w-4" />}
                 </Button>
             </form>
         </div>
     );
 }
 
-function MessageAttachments({ attachments }: { attachments?: Message['attachments'] }) {
+function MessageAttachments({
+    attachments,
+    platform,
+    conversationId,
+    messageId,
+}: {
+    attachments?: Message['attachments'];
+    platform: string;
+    conversationId: string;
+    messageId: string;
+}) {
     if (!attachments?.length) return null;
-    return <div className="mt-2 space-y-2">{attachments.map((attachment, index) => {
-        const normalized = normalizeInstagramAttachment(attachment as unknown as Record<string, unknown>);
-        const mediaUrl = normalized.url;
-        const rawType = String(attachment.type ?? '').toLowerCase();
-        const isOneTime = rawType.includes('ephemeral') || rawType.includes('one_time') || rawType.includes('view_once');
-        if (isOneTime) return <div key={index} className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">This one-time photo or video can’t be shown on this platform.</div>;
-        if (!mediaUrl && !normalized.permalink) return <div key={index} className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">Instagram media</div>;
-        return <a key={index} href={normalized.permalink || mediaUrl || '#'} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-lg border p-3 text-sm hover:bg-muted"><ExternalLink className="h-4 w-4" />{normalized.permalink ? 'Open on Instagram' : `Open Instagram ${normalized.type} attachment`}</a>;
-    })}</div>;
+
+    return (
+        <div className="mt-2 space-y-2">
+            {attachments.map((attachment, index) => {
+                const rawType = String(attachment.type ?? '').toLowerCase();
+
+                if (platform === 'WhatsApp') {
+                    if (attachment.reason === 'too_large') {
+                        const maxMB = attachment.maxSize
+                            ? Math.round(attachment.maxSize / (1024 * 1024) * 10) / 10
+                            : null;
+                        const actualMB = attachment.fileSize
+                            ? Math.round(attachment.fileSize / (1024 * 1024) * 10) / 10
+                            : null;
+                        const mediaLabel =
+                            rawType === 'video' ? 'video' :
+                            rawType === 'image' ? 'image' :
+                            rawType === 'audio' ? 'audio' :
+                            rawType === 'sticker' ? 'sticker' :
+                            'document';
+
+                        return (
+                            <div key={index} className="rounded-lg border border-dashed p-3 text-xs">
+                                <p className="font-medium">
+                                    {mediaLabel.charAt(0).toUpperCase() + mediaLabel.slice(1)} received, but too large to display.
+                                </p>
+                                <p className="mt-1 opacity-70">
+                                    {actualMB !== null ? `File size: ${actualMB} MB. ` : ''}
+                                    {maxMB !== null ? `WhatsApp limit: ${maxMB} MB. ` : ''}
+                                    Ask the sender to share a smaller file or a download link.
+                                </p>
+                            </div>
+                        );
+                    }
+
+                    if (!attachment.storageKey) {
+                        return (
+                            <div key={index} className="rounded-lg border border-dashed p-3 text-xs opacity-70">
+                                WhatsApp attachment unavailable.
+                            </div>
+                        );
+                    }
+
+                    const mediaUrl = makeAppPath(
+                        `/api/inbox/${encodeURIComponent(conversationId)}/whatsapp/media/${encodeURIComponent(messageId)}/${encodeURIComponent(attachment.storageKey)}`
+                    );
+
+                    const mimeType = attachment.mimeType || 'application/octet-stream';
+                    const fileName = attachment.fileName || 'WhatsApp attachment';
+
+                    if (rawType === 'image' || rawType === 'sticker') {
+                        return (
+                            <a
+                                key={index}
+                                href={mediaUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="block"
+                            >
+                                <img
+                                    src={mediaUrl}
+                                    alt={fileName}
+                                    loading="lazy"
+                                    className="max-h-72 max-w-full rounded-lg object-contain"
+                                />
+                            </a>
+                        );
+                    }
+
+                    if (rawType === 'video') {
+                        return (
+                            <video
+                                key={index}
+                                controls
+                                preload="metadata"
+                                className="max-h-72 max-w-full rounded-lg"
+                            >
+                                <source src={mediaUrl} type={mimeType} />
+                                Your browser does not support video playback.
+                            </video>
+                        );
+                    }
+
+                    if (rawType === 'audio') {
+                        return (
+                            <div key={index} className="rounded-lg border p-3">
+                                <p className="mb-2 text-xs font-medium">
+                                    {attachment.voice ? 'Voice message' : 'Audio message'}
+                                </p>
+                                <audio controls preload="metadata" className="max-w-full">
+                                    <source src={mediaUrl} type={mimeType} />
+                                    Your browser does not support audio playback.
+                                </audio>
+                            </div>
+                        );
+                    }
+
+                    return (
+                        <a
+                            key={index}
+                            href={mediaUrl}
+                            className="flex items-center gap-2 rounded-lg border p-3 text-sm hover:bg-muted"
+                        >
+                            <ExternalLink className="h-4 w-4 shrink-0" />
+                            <span className="break-all">{fileName}</span>
+                        </a>
+                    );
+                }
+
+                // Preserve the existing Instagram attachment behavior.
+                const normalized = normalizeInstagramAttachment(
+                    attachment as unknown as Record<string, unknown>
+                );
+                const mediaUrl = normalized.url;
+                const isOneTime =
+                    rawType.includes('ephemeral') ||
+                    rawType.includes('one_time') ||
+                    rawType.includes('view_once');
+
+                if (isOneTime) {
+                    return (
+                        <div key={index} className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+                            This one-time photo or video can’t be shown on this platform.
+                        </div>
+                    );
+                }
+
+                if (!mediaUrl && !normalized.permalink) {
+                    return (
+                        <div key={index} className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+                            Instagram media
+                        </div>
+                    );
+                }
+
+                return (
+                    <a
+                        key={index}
+                        href={normalized.permalink || mediaUrl || '#'}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-2 rounded-lg border p-3 text-sm hover:bg-muted"
+                    >
+                        <ExternalLink className="h-4 w-4" />
+                        {normalized.permalink
+                            ? 'Open on Instagram'
+                            : `Open Instagram ${normalized.type} attachment`}
+                    </a>
+                );
+            })}
+        </div>
+    );
 }
 
 type Conversation = {
@@ -192,6 +430,7 @@ export default function ConversationPage() {
     const [conversation, setConversation] = React.useState<Conversation | null>(null);
     const [messages, setMessages] = React.useState<Message[]>([]);
     const [reply, setReply] = React.useState('');
+    const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
     const [replyingTo, setReplyingTo] = React.useState<Message | null>(null);
     const [loading, setLoading] = React.useState(true);
     const [messagesLoading, setMessagesLoading] = React.useState(true);
@@ -411,6 +650,81 @@ export default function ConversationPage() {
         }
     }, [messages]);
 
+    const handleSendMedia = async () => {
+        if (
+            !conversation ||
+            conversation.platform !== 'WhatsApp' ||
+            !selectedFile
+        ) {
+            return;
+        }
+
+        const currentFile = selectedFile;
+        const currentCaption = reply.trim();
+
+        const formData = new FormData();
+        formData.append('file', currentFile);
+        formData.append('caption', currentCaption);
+
+        setSending(true);
+
+        try {
+            const response = await fetch(
+                makeAppPath(
+                    `/api/inbox/${encodeURIComponent(conversationId)}/whatsapp/media/send`
+                ),
+                {
+                    method: 'POST',
+                    body: formData,
+                },
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success || !result.message) {
+                throw new Error(result.error || 'Failed to send WhatsApp media.');
+            }
+
+            const savedMessage = result.message;
+
+            setMessages((current) => [
+                ...current,
+                {
+                    id: savedMessage.id,
+                    text: savedMessage.content || '',
+                    sender: 'agent',
+                    timestamp: savedMessage.messageTime,
+                    status: 'sent',
+                    attachments: savedMessage.platformInfo?.attachments,
+                },
+            ]);
+
+            setConversation((current) => current
+                ? {
+                    ...current,
+                    lastMessage: currentCaption || currentFile.name,
+                    lastMessageAt: savedMessage.messageTime,
+                    unread: false,
+                }
+                : current
+            );
+
+            setReply('');
+            setSelectedFile(null);
+            setReplyingTo(null);
+        } catch (error) {
+            toast({
+                title: 'Failed to send media',
+                description: error instanceof Error
+                    ? error.message
+                    : 'An unknown error occurred.',
+                variant: 'destructive',
+            });
+        } finally {
+            setSending(false);
+        }
+    };
+
     const handleSendReply = async () => {
         if (!reply.trim() || !conversation) return;
 
@@ -576,7 +890,12 @@ export default function ConversationPage() {
                                 <div className="px-4 py-2.5">
                                     {msg.replyTo ? <div className="mb-2 border-l-2 border-current/40 pl-2 text-xs opacity-70">Replying to: {msg.replyTo.text || 'Unsupported message'}</div> : null}
                                     {msg.text ? <p className="text-sm whitespace-pre-wrap break-words">{msg.text}</p> : null}
-                                    <MessageAttachments attachments={msg.attachments} />
+                                    <MessageAttachments
+                                        attachments={msg.attachments}
+                                        platform={conversation.platform}
+                                        conversationId={conversationId}
+                                        messageId={msg.id}
+                                    />
                                 </div>
                                 {(msg.timestamp || (conversation.platform === 'WhatsApp' && msg.sender === 'agent' && msg.status)) && (
                                     <div className={`flex items-center justify-end gap-1 px-4 pb-1 text-xs ${msg.sender === 'user' ? 'text-muted-foreground' : 'text-primary-foreground/70'}`}>
@@ -615,9 +934,13 @@ export default function ConversationPage() {
                 reply={reply}
                 onReplyChange={setReply}
                 onSubmit={handleSendReply}
+                onSubmitMedia={handleSendMedia}
                 sending={sending}
                 replyingTo={replyingTo}
                 onCancelReply={() => setReplyingTo(null)}
+                platform={conversation.platform}
+                selectedFile={selectedFile}
+                onFileChange={setSelectedFile}
             />
         </div>
     );

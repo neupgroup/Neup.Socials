@@ -13,16 +13,36 @@
 'use server';
 
 import { dataStore } from '@/services/repositories';
+import { decrypt } from '@neup/core/helpers/crypto';
+import {
+  downloadAndStoreWhatsAppMedia,
+  removeStoredWhatsAppMedia,
+  WhatsAppMediaTooLargeError,
+  type StoredWhatsAppAttachment,
+  type WhatsAppMediaType,
+} from '@/services/whatsapp/media-storage';
 
 type MessageContext = {
   platformMessageId: string;
   text: string;
   timestamp: string;
-  type: 'text' | 'call';
+  type: 'text' | 'call' | 'interactive' | WhatsAppMediaType;
   fromPhoneNumber: string;
   businessPhoneNumberId?: string;
   userProfileName?: string;
   callEvent?: string | null;
+  media?: {
+    mediaId: string;
+    fileName?: string;
+    expectedSha256?: string;
+    voice?: boolean;
+  };
+  interactive?: {
+    type: 'button_reply' | 'list_reply';
+    id: string;
+    title: string;
+    description?: string;
+  };
 };
 
 function extractCommonInfo(value: any, item: any) {
@@ -84,6 +104,8 @@ async function saveMessageToConversation(context: MessageContext) {
     businessPhoneNumberId,
     userProfileName,
     callEvent,
+    media,
+    interactive,
   } = context;
 
   if (
@@ -163,7 +185,18 @@ async function saveMessageToConversation(context: MessageContext) {
     ? fromPhoneNumber
     : `+${fromPhoneNumber}`;
 
-  const lastMessage = type === 'call' ? `Call: ${callEvent}` : text;
+  const mediaLabels: Record<WhatsAppMediaType, string> = {
+    image: 'Photo',
+    video: 'Video',
+    audio: media?.voice ? 'Voice message' : 'Audio',
+    document: media?.fileName || 'Document',
+    sticker: 'Sticker',
+  };
+
+  const lastMessage =
+    type === 'call'
+      ? `Call: ${callEvent}`
+      : text || (media ? mediaLabels[type as WhatsAppMediaType] : '');
 
   if (!conversation) {
     conversation = await dataStore.conversations.create({
@@ -178,12 +211,69 @@ async function saveMessageToConversation(context: MessageContext) {
     });
   }
 
+  let storedAttachment: StoredWhatsAppAttachment | undefined;
+  let unavailableAttachment:
+    | {
+        type: WhatsAppMediaType;
+        reason: 'too_large';
+        maxSize: number;
+        fileSize?: number;
+        fileName?: string;
+      }
+    | undefined;
+
+  if (media) {
+    if (!account.encryptedToken) {
+      throw new Error('WhatsApp account is missing its encrypted access token.');
+    }
+
+    const accessToken = await decrypt(account.encryptedToken);
+
+    try {
+      storedAttachment = await downloadAndStoreWhatsAppMedia({
+        mediaId: media.mediaId,
+        phoneNumberId: businessPhoneNumberId,
+        accessToken,
+        type: type as WhatsAppMediaType,
+        fileName: media.fileName,
+        expectedSha256: media.expectedSha256,
+        voice: media.voice,
+      });
+    } catch (error) {
+      if (!(error instanceof WhatsAppMediaTooLargeError)) {
+        throw error;
+      }
+
+      unavailableAttachment = {
+        type: type as WhatsAppMediaType,
+        reason: 'too_large',
+        maxSize: error.maxBytes,
+        ...(error.actualBytes
+          ? { fileSize: error.actualBytes }
+          : {}),
+        ...(media.fileName
+          ? { fileName: media.fileName }
+          : {}),
+      };
+
+      console.warn(
+        `[WhatsApp Webhook] ${type} exceeds the supported size. Saving message without its media file.`,
+      );
+    }
+  }
+
   try {
     await dataStore.messages.create({
       conversationId: conversation.id,
       platform: 'WhatsApp',
       platformMessageId,
-      content: text,
+      content:
+        text ||
+        (storedAttachment
+          ? `[${storedAttachment.type}]`
+          : unavailableAttachment
+            ? `[${unavailableAttachment.type} too large]`
+            : ''),
       senderId: null,
       direction: 'received',
       messageTime: msgTimestamp,
@@ -192,9 +282,20 @@ async function saveMessageToConversation(context: MessageContext) {
         sender: fromPhoneNumber,
         receiver: channelId,
         ...(callEvent ? { callEvent } : {}),
+        ...(interactive ? { interactive } : {}),
+        ...(
+          storedAttachment || unavailableAttachment
+            ? { attachments: [storedAttachment ?? unavailableAttachment] }
+            : {}
+        ),
       },
     });
   } catch (error) {
+    if (storedAttachment) {
+      await removeStoredWhatsAppMedia(storedAttachment.storageKey)
+        .catch(() => undefined);
+    }
+
     if (isPrismaUniqueConstraintError(error)) {
       console.log(
         `[WhatsApp Webhook] Duplicate event ${platformMessageId}; skipping.`
@@ -311,25 +412,109 @@ export async function handleWhatsAppMessages(value: any) {
     return;
   }
 
+  const mediaTypes: Record<string, WhatsAppMediaType> = {
+    image: 'image',
+    video: 'video',
+    audio: 'audio',
+    document: 'document',
+    sticker: 'sticker',
+  };
+
   for (const message of value.messages) {
-    if (message.type !== 'text') {
-      console.log(
-        `[WhatsApp Webhook] Skipping unsupported message type: ${message.type}`
-      );
+    if (message.type === 'text') {
+      if (typeof message.text?.body !== 'string') {
+        console.warn('[WhatsApp Webhook] Skipping text message with missing body.');
+        continue;
+      }
+
+      const context: MessageContext = {
+        platformMessageId: message.id,
+        text: message.text.body,
+        timestamp: message.timestamp,
+        type: 'text',
+        ...extractCommonInfo(value, message),
+      };
+
+      await saveMessageToConversation(context);
       continue;
     }
 
-    if (typeof message.text?.body !== 'string') {
-      console.warn('[WhatsApp Webhook] Skipping text message with missing body.');
+    if (message.type === 'interactive') {
+      const interactivePayload = message.interactive;
+      const replyType = interactivePayload?.type;
+
+      const selectedReply =
+        replyType === 'button_reply'
+          ? interactivePayload.button_reply
+          : replyType === 'list_reply'
+            ? interactivePayload.list_reply
+            : null;
+
+      if (
+        !selectedReply ||
+        typeof selectedReply.id !== 'string' ||
+        typeof selectedReply.title !== 'string' ||
+        !selectedReply.title.trim()
+      ) {
+        console.warn(
+          '[WhatsApp Webhook] Skipping incomplete interactive reply.'
+        );
+        continue;
+      }
+
+      const context: MessageContext = {
+        platformMessageId: message.id,
+        text: selectedReply.title,
+        timestamp: message.timestamp,
+        type: 'interactive',
+        ...extractCommonInfo(value, message),
+        interactive: {
+          type: replyType,
+          id: selectedReply.id,
+          title: selectedReply.title,
+          ...(typeof selectedReply.description === 'string'
+            ? { description: selectedReply.description }
+            : {}),
+        },
+      };
+
+      await saveMessageToConversation(context);
+      continue;
+    }
+
+    const mediaType = mediaTypes[message.type];
+    const mediaPayload = mediaType ? message[mediaType] : null;
+
+    if (!mediaType || typeof mediaPayload?.id !== 'string') {
+      console.log(
+        `[WhatsApp Webhook] Skipping unsupported or incomplete message type: ${message.type}`
+      );
       continue;
     }
 
     const context: MessageContext = {
       platformMessageId: message.id,
-      text: message.text.body,
+      text: typeof mediaPayload.caption === 'string'
+        ? mediaPayload.caption
+        : '',
       timestamp: message.timestamp,
-      type: 'text',
+      type: mediaType,
       ...extractCommonInfo(value, message),
+      media: {
+        mediaId: mediaPayload.id,
+        fileName:
+          typeof mediaPayload.filename === 'string'
+            ? mediaPayload.filename
+            : undefined,
+        expectedSha256:
+          typeof mediaPayload.sha256 === 'string'
+            ? mediaPayload.sha256
+            : undefined,
+        voice:
+          typeof mediaPayload.voice === 'boolean'
+            ? mediaPayload.voice
+            : undefined,
+      },
     };
 
     await saveMessageToConversation(context);
