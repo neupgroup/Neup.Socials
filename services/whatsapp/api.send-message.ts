@@ -109,3 +109,86 @@ export async function sendTextMessage(
 
   return handleApiResponse<SendMessageResponse>(res);
 }
+
+
+export type WhatsAppInteractiveDraft =
+  | {
+      type: 'button';
+      body: string;
+      options: string[];
+    }
+  | {
+      type: 'list';
+      body: string;
+      options: string[];
+      buttonText?: string;
+    };
+
+/**
+ * Sends a WhatsApp interactive button or list message.
+ * Input validation is performed by the authenticated API route.
+ */
+export async function sendWhatsAppInteractiveMessage(
+  accessToken: string,
+  phoneNumberId: string,
+  recipientPhoneNumber: string,
+  message: WhatsAppInteractiveDraft,
+  messagingAccountId?: string,
+): Promise<SendMessageResponse> {
+  if (!accessToken || !phoneNumberId || !recipientPhoneNumber) {
+    throw new Error('WhatsApp credentials or recipient are missing.');
+  }
+
+  const interactive =
+    message.type === 'button'
+      ? {
+          type: 'button',
+          body: { text: message.body },
+          action: {
+            buttons: message.options.map((title, index) => ({
+              type: 'reply',
+              reply: {
+                id: `button_${index + 1}`,
+                title,
+              },
+            })),
+          },
+        }
+      : {
+          type: 'list',
+          body: { text: message.body },
+          action: {
+            button: message.buttonText || 'Choose an option',
+            sections: [
+              {
+                title: 'Options',
+                rows: message.options.map((title, index) => ({
+                  id: `list_${index + 1}`,
+                  title,
+                })),
+              },
+            ],
+          },
+        };
+
+  const endpoint = `${GRAPH_API_BASE_URL}/${phoneNumberId}/messages`;
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      messaging_product: 'whatsapp',
+      ...(messagingAccountId
+        ? { messaging_account_id: messagingAccountId }
+        : {}),
+      to: recipientPhoneNumber,
+      type: 'interactive',
+      interactive,
+    }),
+  });
+
+  return handleApiResponse<SendMessageResponse>(res);
+}
