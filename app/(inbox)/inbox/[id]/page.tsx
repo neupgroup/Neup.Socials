@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import { Avatar, AvatarFallback, AvatarImage } from '@neup/components/ui/avatar';
 import { Input } from '@neup/components/ui/input';
 import { Button } from '@neup/components/ui/button';
-import { Send, Loader2, Twitter, Facebook, Linkedin, MoreVertical, Phone, Video, Info, ExternalLink, Play, Reply, Check, CheckCheck, AlertCircle, Paperclip, X } from 'lucide-react';
+import { Send, Loader2, Twitter, Facebook, Linkedin, MoreVertical, Phone, Video, Info, ExternalLink, Play, Reply, Check, CheckCheck, AlertCircle, Paperclip, X, ListChecks } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { sendReplyAction } from '@/services/inbox/sender';
 import { useToast } from '@neup/core/hooks/useToast';
@@ -49,6 +49,15 @@ type Message = {
         reason?: string;
         maxSize?: number;
     }>;
+  interactive?: {
+      type?: 'button' | 'list' | 'button_reply' | 'list_reply';
+      body?: string;
+      options?: string[];
+      buttonText?: string;
+      id?: string;
+      title?: string;
+      description?: string;
+  };
   replyTo?: { id: string; text: string };
 };
 
@@ -107,12 +116,14 @@ function ConversationComposer({
     onReplyChange,
     onSubmit,
     onSubmitMedia,
+    onSubmitInteractive,
     sending = false,
     replyingTo,
     onCancelReply,
     disabled = false,
     placeholder = 'Type your message...',
     platform,
+    conversationId,
     selectedFile,
     onFileChange,
 }: {
@@ -120,16 +131,188 @@ function ConversationComposer({
     onReplyChange?: (value: string) => void;
     onSubmit?: () => void;
     onSubmitMedia?: () => void;
+    onSubmitInteractive?: (draft: {
+        type: 'button' | 'list';
+        body: string;
+        options: string[];
+    }) => Promise<boolean>;
     sending?: boolean;
     replyingTo?: Message | null;
     onCancelReply?: () => void;
     disabled?: boolean;
     placeholder?: string;
     platform?: string;
+    conversationId?: string;
     selectedFile?: File | null;
     onFileChange?: (file: File | null) => void;
 }) {
     const isWhatsApp = platform === 'WhatsApp';
+
+    type InteractiveDraft = {
+        body: string;
+        options: string[];
+    };
+
+    type InteractiveDraftCollection = Record<'button' | 'list', InteractiveDraft>;
+
+    const createEmptyDrafts = (): InteractiveDraftCollection => ({
+        button: { body: '', options: ['', ''] },
+        list: { body: '', options: ['', ''] },
+    });
+
+    const [interactiveOpen, setInteractiveOpen] = React.useState(false);
+    const [interactiveType, setInteractiveType] = React.useState<'button' | 'list'>('button');
+    const [interactiveDrafts, setInteractiveDrafts] =
+        React.useState<InteractiveDraftCollection>(createEmptyDrafts);
+    const [loadedStorageKey, setLoadedStorageKey] = React.useState<string | null>(null);
+
+    // Each WhatsApp conversation gets its own browser-persisted drafts.
+    const storageKey =
+        isWhatsApp && conversationId
+            ? `neup.socials:whatsapp-interactive-drafts:v1:${conversationId}`
+            : null;
+
+    React.useEffect(() => {
+        if (!storageKey) {
+            setLoadedStorageKey(null);
+            return;
+        }
+
+        // Prevent the previous conversation's drafts from being written
+        // into the new conversation's storage key.
+        setLoadedStorageKey(null);
+
+        try {
+            const saved = window.localStorage.getItem(storageKey);
+
+            if (!saved) {
+                setInteractiveDrafts(createEmptyDrafts());
+                setInteractiveType('button');
+                setInteractiveOpen(false);
+            } else {
+                const parsed: unknown = JSON.parse(saved);
+                const record =
+                    typeof parsed === 'object' &&
+                    parsed !== null &&
+                    !Array.isArray(parsed)
+                        ? parsed as Record<string, unknown>
+                        : {};
+
+                const readDraft = (value: unknown): InteractiveDraft => {
+                    if (
+                        typeof value !== 'object' ||
+                        value === null ||
+                        Array.isArray(value)
+                    ) {
+                        return { body: '', options: ['', ''] };
+                    }
+
+                    const draft = value as Record<string, unknown>;
+                    const options = Array.isArray(draft.options)
+                        ? draft.options
+                            .filter((item): item is string => typeof item === 'string')
+                            .slice(0, 10)
+                        : [];
+
+                    return {
+                        body: typeof draft.body === 'string'
+                            ? draft.body.slice(0, 1024)
+                            : '',
+                        options: options.length ? options : ['', ''],
+                    };
+                };
+
+                setInteractiveDrafts({
+                    button: readDraft(record.button),
+                    list: readDraft(record.list),
+                });
+
+                setInteractiveType(
+                    record.activeType === 'list' ? 'list' : 'button'
+                );
+
+                setInteractiveOpen(record.interactiveOpen === true);
+            }
+        } catch (error) {
+            console.warn(
+                '[WhatsApp drafts] Unable to restore saved drafts from this browser.'
+            );
+            setInteractiveDrafts(createEmptyDrafts());
+            setInteractiveType('button');
+            setInteractiveOpen(false);
+        }
+
+        setLoadedStorageKey(storageKey);
+    }, [storageKey]);
+
+    React.useEffect(() => {
+        if (!storageKey || loadedStorageKey !== storageKey) {
+            return;
+        }
+
+        try {
+            window.localStorage.setItem(
+                storageKey,
+                JSON.stringify({
+                    version: 1,
+                    activeType: interactiveType,
+                    interactiveOpen,
+                    button: interactiveDrafts.button,
+                    list: interactiveDrafts.list,
+                })
+            );
+        } catch (error) {
+            console.warn(
+                '[WhatsApp drafts] Unable to save drafts in this browser.'
+            );
+        }
+    }, [
+        storageKey,
+        loadedStorageKey,
+        interactiveDrafts,
+        interactiveType,
+        interactiveOpen,
+    ]);
+
+    const activeInteractiveDraft = interactiveDrafts[interactiveType];
+    const interactiveBody = activeInteractiveDraft.body;
+    const interactiveOptions = activeInteractiveDraft.options;
+
+    const updateInteractiveDraft = (
+        updater: (current: InteractiveDraft) => InteractiveDraft
+    ) => {
+        setInteractiveDrafts((current) => ({
+            ...current,
+            [interactiveType]: updater(current[interactiveType]),
+        }));
+    };
+
+    const optionLimit = interactiveType === 'button' ? 3 : 10;
+    const titleLimit = interactiveType === 'button' ? 20 : 24;
+    const cleanedOptions = interactiveOptions.map((option) => option.trim());
+
+    const interactiveCanSubmit =
+        !!onSubmitInteractive &&
+        !!interactiveBody.trim() &&
+        Array.from(interactiveBody.trim()).length <= 1024 &&
+        cleanedOptions.length >= 1 &&
+        cleanedOptions.length <= optionLimit &&
+        cleanedOptions.every((option) =>
+            !!option && Array.from(option).length <= titleLimit
+        ) &&
+        new Set(cleanedOptions.map((option) => option.toLocaleLowerCase())).size === cleanedOptions.length;
+
+    const submitInteractive = async () => {
+        if (!interactiveCanSubmit || sending || !onSubmitInteractive) return;
+
+        // Preserve the active draft after sending so it can be reused.
+        // The user can explicitly clear it when they want a new message.
+        await onSubmitInteractive({
+            type: interactiveType,
+            body: interactiveBody.trim(),
+            options: cleanedOptions,
+        });
+    };
 
     return (
         <div className="sticky bottom-0 z-20 shrink-0 border-t bg-background p-4">
@@ -156,6 +339,178 @@ function ConversationComposer({
                     >
                         <X className="h-4 w-4" />
                     </Button>
+                </div>
+            ) : null}
+
+            {isWhatsApp ? (
+                <button
+                    type="button"
+                    disabled={disabled || sending || !!selectedFile}
+                    onClick={() => setInteractiveOpen((open) => !open)}
+                    className="mb-3 inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50"
+                >
+                    <ListChecks className="h-4 w-4" />
+                    {interactiveOpen ? 'Close interactive builder' : 'Create buttons / list'}
+                </button>
+            ) : null}
+
+            {isWhatsApp && interactiveOpen ? (
+                <div className="mb-3 space-y-3 rounded-lg border bg-muted/20 p-3">
+                    <div className="flex items-center justify-between">
+                        <p className="text-sm font-semibold">WhatsApp interactive message</p>
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                disabled={sending}
+                                onClick={() =>
+                                    updateInteractiveDraft(() => ({
+                                        body: '',
+                                        options: ['', ''],
+                                    }))
+                                }
+                                className="rounded px-2 py-1 text-sm text-muted-foreground hover:bg-muted"
+                            >
+                                Clear draft
+                            </button>
+                            <button
+                                type="button"
+                                disabled={sending}
+                                onClick={() => setInteractiveOpen(false)}
+                                className="rounded px-2 py-1 text-sm hover:bg-muted"
+                            >
+                                Close
+                            </button>
+                        </div>
+                    </div>
+
+                    <div className="flex gap-2">
+                        <button
+                            type="button"
+                            disabled={sending}
+                            aria-pressed={interactiveType === 'button'}
+                            onClick={() => setInteractiveType('button')}
+                            className={`rounded-md border px-3 py-2 text-sm ${
+                                interactiveType === 'button'
+                                    ? 'border-primary bg-primary text-primary-foreground'
+                                    : 'hover:bg-muted'
+                            }`}
+                        >
+                            Reply Buttons
+                        </button>
+                        <button
+                            type="button"
+                            disabled={sending}
+                            aria-pressed={interactiveType === 'list'}
+                            onClick={() => setInteractiveType('list')}
+                            className={`rounded-md border px-3 py-2 text-sm ${
+                                interactiveType === 'list'
+                                    ? 'border-primary bg-primary text-primary-foreground'
+                                    : 'hover:bg-muted'
+                            }`}
+                        >
+                            List Message
+                        </button>
+                    </div>
+
+                    <div className="space-y-1">
+                        <label className="text-xs font-medium">Message body</label>
+                        <textarea
+                            rows={3}
+                            value={interactiveBody}
+                            maxLength={1024}
+                            onChange={(event) =>
+                                updateInteractiveDraft((current) => ({
+                                    ...current,
+                                    body: event.target.value,
+                                }))
+                            }
+                            disabled={sending}
+                            placeholder="What would you like the customer to choose?"
+                            className="w-full resize-y rounded-md border bg-background px-3 py-2 text-sm"
+                        />
+                        <p className="text-right text-xs text-muted-foreground">
+                            {Array.from(interactiveBody).length}/1024
+                        </p>
+                    </div>
+
+                    <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                            <label className="text-xs font-medium">
+                                Options ({interactiveOptions.length}/{optionLimit})
+                            </label>
+                            <button
+                                type="button"
+                                disabled={sending || interactiveOptions.length >= optionLimit}
+                                onClick={() =>
+                                    updateInteractiveDraft((current) => ({
+                                        ...current,
+                                        options: [...current.options, ''],
+                                    }))
+                                }
+                                className="text-xs font-medium text-primary disabled:opacity-40"
+                            >
+                                + Add option
+                            </button>
+                        </div>
+
+                        {interactiveOptions.map((option, index) => (
+                            <div key={index} className="flex items-center gap-2">
+                                <input
+                                    value={option}
+                                    maxLength={titleLimit}
+                                    disabled={sending}
+                                    onChange={(event) => {
+                                        const value = event.target.value;
+                                        updateInteractiveDraft((current) => ({
+                                            ...current,
+                                            options: current.options.map((item, itemIndex) =>
+                                                itemIndex === index ? value : item
+                                            ),
+                                        }));
+                                    }}
+                                    placeholder={`Option ${index + 1}`}
+                                    className="h-9 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm"
+                                />
+                                <button
+                                    type="button"
+                                    disabled={sending || interactiveOptions.length <= 1}
+                                    onClick={() =>
+                                        updateInteractiveDraft((current) => ({
+                                            ...current,
+                                            options: current.options.filter(
+                                                (_, itemIndex) => itemIndex !== index
+                                            ),
+                                        }))
+                                    }
+                                    className="rounded-md border px-3 py-2 text-sm hover:bg-muted disabled:opacity-40"
+                                    aria-label={`Remove option ${index + 1}`}
+                                >
+                                    ×
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+
+                    <p className="text-xs text-muted-foreground">
+                        {interactiveType === 'button'
+                            ? 'Up to 3 buttons. Each title can contain up to 20 characters.'
+                            : 'Up to 10 list options. Each title can contain up to 24 characters.'}
+                    </p>
+
+                    <p className="text-xs text-muted-foreground">
+                        Interactive messages can only be sent within 24 hours of the customer's latest message.
+                    </p>
+
+                    <button
+                        type="button"
+                        disabled={!interactiveCanSubmit || sending}
+                        onClick={() => void submitInteractive()}
+                        className="w-full rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {sending
+                            ? 'Sending...'
+                            : `Send ${interactiveType === 'button' ? 'reply buttons' : 'list message'}`}
+                    </button>
                 </div>
             ) : null}
 
@@ -509,6 +864,7 @@ export default function ConversationPage() {
                             timestamp: message.messageTime,
                             status: getWhatsAppMessageStatus(message),
                             attachments: (message.platformInfo as { attachments?: Message['attachments'] } | null)?.attachments,
+                            interactive: (message.platformInfo as { interactive?: Message['interactive'] } | null)?.interactive,
                         })));
                         setOlderCursor((conversation.moreDetails as any)?.fetchState?.olderCursor ?? '');
                         setNewerCursor((conversation.moreDetails as any)?.fetchState?.newerCursor ?? '');
@@ -548,7 +904,7 @@ export default function ConversationPage() {
             if (conversation.platform !== 'Instagram' && oldestStored) {
                 const dbMessages = await getOlderMessagesFromDatabase(conversationId, oldestStored);
                 if (dbMessages.length) {
-                    setMessages((current) => [...dbMessages.map((message) => ({ id: message.id, text: message.content, sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' as const : 'user' as const, timestamp: message.messageTime, status: getWhatsAppMessageStatus(message), attachments: (message.platformInfo as any)?.attachments })), ...current]);
+                    setMessages((current) => [...dbMessages.map((message) => ({ id: message.id, text: message.content, sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' as const : 'user' as const, timestamp: message.messageTime, status: getWhatsAppMessageStatus(message), attachments: (message.platformInfo as any)?.attachments, interactive: (message.platformInfo as any)?.interactive })), ...current]);
                     requestAnimationFrame(() => { element.scrollTop += element.scrollHeight - previousHeight; });
                     return;
                 }
@@ -597,7 +953,7 @@ export default function ConversationPage() {
             if (newest) {
                 const dbMessages = await getNewerMessagesFromDatabase(conversationId, newest);
                 if (dbMessages.length) {
-                    setMessages((current) => [...current, ...dbMessages.map((message) => ({ id: message.id, text: message.content, sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' as const : 'user' as const, timestamp: message.messageTime, status: getWhatsAppMessageStatus(message), attachments: (message.platformInfo as any)?.attachments }))]);
+                    setMessages((current) => [...current, ...dbMessages.map((message) => ({ id: message.id, text: message.content, sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' as const : 'user' as const, timestamp: message.messageTime, status: getWhatsAppMessageStatus(message), attachments: (message.platformInfo as any)?.attachments, interactive: (message.platformInfo as any)?.interactive }))]);
                     return;
                 }
             }
@@ -720,6 +1076,73 @@ export default function ConversationPage() {
                     : 'An unknown error occurred.',
                 variant: 'destructive',
             });
+        } finally {
+            setSending(false);
+        }
+    };
+
+    const handleSendInteractive = async (draft: {
+        type: 'button' | 'list';
+        body: string;
+        options: string[];
+    }): Promise<boolean> => {
+        if (!conversation || conversation.platform !== 'WhatsApp') return false;
+
+        setSending(true);
+
+        try {
+            const response = await fetch(
+                makeAppPath(
+                    `/api/inbox/${encodeURIComponent(conversationId)}/whatsapp/interactive/send`
+                ),
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(draft),
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success || !result.message) {
+                throw new Error(result.error || 'Failed to send interactive WhatsApp message.');
+            }
+
+            const savedMessage = result.message;
+
+            setMessages((current) => [
+                ...current,
+                {
+                    id: savedMessage.id,
+                    text: savedMessage.content || draft.body,
+                    sender: 'agent',
+                    timestamp: savedMessage.messageTime,
+                    status: 'sent',
+                    interactive: savedMessage.platformInfo?.interactive as Message['interactive'],
+                },
+            ]);
+
+            setConversation((current) => current
+                ? {
+                    ...current,
+                    lastMessage: draft.body,
+                    lastMessageAt: savedMessage.messageTime,
+                    unread: false,
+                }
+                : current
+            );
+
+            setReplyingTo(null);
+            return true;
+        } catch (error) {
+            toast({
+                title: 'Failed to send interactive message',
+                description: error instanceof Error
+                    ? error.message
+                    : 'An unknown error occurred.',
+                variant: 'destructive',
+            });
+            return false;
         } finally {
             setSending(false);
         }
@@ -890,6 +1313,34 @@ export default function ConversationPage() {
                                 <div className="px-4 py-2.5">
                                     {msg.replyTo ? <div className="mb-2 border-l-2 border-current/40 pl-2 text-xs opacity-70">Replying to: {msg.replyTo.text || 'Unsupported message'}</div> : null}
                                     {msg.text ? <p className="text-sm whitespace-pre-wrap break-words">{msg.text}</p> : null}
+
+                                    {msg.interactive?.type === 'button' || msg.interactive?.type === 'list' ? (
+                                        <div className="mt-3 space-y-2">
+                                            <p className="text-xs font-medium opacity-70">
+                                                {msg.interactive.type === 'button' ? 'Reply buttons' : 'List options'}
+                                            </p>
+                                            {msg.interactive.options?.map((option, optionIndex) => (
+                                                <div
+                                                    key={`${optionIndex}-${option}`}
+                                                    className="rounded-md border border-current/25 px-3 py-2 text-center text-xs font-medium"
+                                                >
+                                                    {option}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : null}
+
+                                    {msg.interactive?.type === 'button_reply' || msg.interactive?.type === 'list_reply' ? (
+                                        <div className="mt-2 rounded-md border border-current/20 px-3 py-2 text-xs">
+                                            <span className="font-medium">
+                                                {msg.interactive.type === 'button_reply' ? 'Button reply' : 'List selection'}
+                                            </span>
+                                            {msg.interactive.description ? (
+                                                <p className="mt-1 opacity-75">{msg.interactive.description}</p>
+                                            ) : null}
+                                        </div>
+                                    ) : null}
+
                                     <MessageAttachments
                                         attachments={msg.attachments}
                                         platform={conversation.platform}
@@ -935,10 +1386,12 @@ export default function ConversationPage() {
                 onReplyChange={setReply}
                 onSubmit={handleSendReply}
                 onSubmitMedia={handleSendMedia}
+                onSubmitInteractive={handleSendInteractive}
                 sending={sending}
                 replyingTo={replyingTo}
                 onCancelReply={() => setReplyingTo(null)}
                 platform={conversation.platform}
+                conversationId={conversationId}
                 selectedFile={selectedFile}
                 onFileChange={setSelectedFile}
             />
