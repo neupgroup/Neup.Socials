@@ -119,13 +119,25 @@ function validateMediaHost(value: string): string {
 }
 
 function verifySha256(buffer: Buffer, expected?: string): string {
-  const actual = createHash('sha256').update(buffer).digest('base64');
+  const digest = createHash('sha256').update(buffer).digest();
+  const actualHex = digest.toString('hex');
+  const actualBase64 = digest.toString('base64');
 
-  if (expected && actual !== expected) {
-    throw new Error('WhatsApp media integrity verification failed.');
+  if (expected) {
+    const normalizedExpected = expected.trim();
+
+    const isHex = /^[a-f\d]{64}$/i.test(normalizedExpected);
+
+    const matches = isHex
+      ? actualHex.toLowerCase() === normalizedExpected.toLowerCase()
+      : actualBase64 === normalizedExpected;
+
+    if (!matches) {
+      throw new Error('WhatsApp media integrity verification failed.');
+    }
   }
 
-  return actual;
+  return actualBase64;
 }
 
 function hasPrefix(buffer: Buffer, prefix: string): boolean {
