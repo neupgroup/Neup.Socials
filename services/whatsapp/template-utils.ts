@@ -10,6 +10,10 @@ export type WhatsAppTemplateAnalysis = {
     header: string[];
     body: string[];
   };
+  parameterExamples: {
+    header: string[];
+    body: string[];
+  };
   headerText?: string;
   bodyText: string;
   footerText?: string;
@@ -44,6 +48,18 @@ function getPlaceholders(text: string): {
   return { values };
 }
 
+function readExampleValues(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+
+  // Meta normally returns body_text as an array containing one example set.
+  // Accept a flat array as well, which is useful for header_text examples.
+  const values = Array.isArray(value[0]) ? value[0] : value;
+
+  return values
+    .map((item) => typeof item === 'string' ? item.trim() : '')
+    .filter(Boolean);
+}
+
 export function analyzeWhatsAppTemplate(
   template: WhatsAppMessageTemplate,
 ): WhatsAppTemplateAnalysis {
@@ -54,6 +70,7 @@ export function analyzeWhatsAppTemplate(
   const result: WhatsAppTemplateAnalysis = {
     supported: true,
     requiredParameters: { header: [], body: [] },
+    parameterExamples: { header: [], body: [] },
     bodyText: '',
     buttons: [],
   };
@@ -82,6 +99,7 @@ export function analyzeWhatsAppTemplate(
 
       if (placeholders.error) fail(placeholders.error);
       result.requiredParameters.header = placeholders.values;
+      result.parameterExamples.header = readExampleValues(component.example?.header_text);
       continue;
     }
 
@@ -96,6 +114,7 @@ export function analyzeWhatsAppTemplate(
 
       if (placeholders.error) fail(placeholders.error);
       result.requiredParameters.body = placeholders.values;
+      result.parameterExamples.body = readExampleValues(component.example?.body_text);
       continue;
     }
 

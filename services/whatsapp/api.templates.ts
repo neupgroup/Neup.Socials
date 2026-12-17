@@ -17,6 +17,10 @@ export type WhatsAppTemplateComponent = {
   type?: string;
   format?: string;
   text?: string;
+  example?: {
+    header_text?: string[] | string[][];
+    body_text?: string[][];
+  };
   buttons?: Array<{
     type?: string;
     text?: string;
