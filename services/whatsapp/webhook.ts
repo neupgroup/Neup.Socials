@@ -122,7 +122,9 @@ export async function processWhatsAppWebhook(payload: unknown) {
             ? error.message
             : "Unknown WhatsApp webhook processing error";
 
-        console.error(`[Service] Error processing field ${field}`);
+        console.error(
+          `[Service] Error processing field ${field}: ${errorMessage}`
+        );
 
         await logError({
           process: "processWhatsAppWebhook",
