@@ -40,6 +40,10 @@ type WhatsAppTemplateOption = {
         header: string[];
         body: string[];
     };
+    parameterExamples?: {
+        header: string[];
+        body: string[];
+    };
     headerText?: string;
     bodyText: string;
     footerText?: string;
@@ -758,7 +762,9 @@ function ConversationComposer({
                                                 onChange={(event) => setTemplateHeaderValues((current) =>
                                                     current.map((value, itemIndex) => itemIndex === index ? event.target.value : value)
                                                 )}
-                                                placeholder={`Value for ${placeholder}`}
+                                                placeholder={selectedTemplate.parameterExamples?.header?.[index]
+                                                    ? `e.g. ${selectedTemplate.parameterExamples.header[index]}`
+                                                    : `Enter value for {{${placeholder}}}`}
                                                 className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                                             />
                                         </div>
@@ -777,7 +783,9 @@ function ConversationComposer({
                                                 onChange={(event) => setTemplateBodyValues((current) =>
                                                     current.map((value, itemIndex) => itemIndex === index ? event.target.value : value)
                                                 )}
-                                                placeholder={`Value for ${placeholder}`}
+                                                placeholder={selectedTemplate.parameterExamples?.body?.[index]
+                                                    ? `e.g. ${selectedTemplate.parameterExamples.body[index]}`
+                                                    : `Enter value for {{${placeholder}}}`}
                                                 className="h-9 w-full rounded-md border bg-background px-3 text-sm"
                                             />
                                         </div>
