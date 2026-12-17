@@ -28,6 +28,24 @@ import { recordOutgoingMessageAction } from '@/services/messages/actions';
 import { normalizeInstagramAttachment } from '@/services/platform/instagram/attachments';
 import { makeAppPath } from '@neup/core/appconfig';
 
+type WhatsAppTemplateOption = {
+    id: string;
+    name: string;
+    language: string;
+    category: string;
+    status: string;
+    supported: boolean;
+    unsupportedReason?: string;
+    requiredParameters: {
+        header: string[];
+        body: string[];
+    };
+    headerText?: string;
+    bodyText: string;
+    footerText?: string;
+    buttons?: Array<{ type: string; text: string }>;
+};
+
 type Message = {
     id: string;
     text: string;
@@ -57,6 +75,16 @@ type Message = {
       id?: string;
       title?: string;
       description?: string;
+  };
+  template?: {
+      name?: string;
+      language?: string;
+      category?: string;
+      headerText?: string;
+      bodyText?: string;
+      footerText?: string;
+      buttons?: Array<{ type?: string; text?: string }>;
+      parameters?: { header?: string[]; body?: string[] };
   };
   replyTo?: { id: string; text: string };
 };
@@ -117,6 +145,7 @@ function ConversationComposer({
     onSubmit,
     onSubmitMedia,
     onSubmitInteractive,
+    onSubmitTemplate,
     sending = false,
     replyingTo,
     onCancelReply,
@@ -136,6 +165,11 @@ function ConversationComposer({
         body: string;
         options: string[];
     }) => Promise<boolean>;
+    onSubmitTemplate?: (draft: {
+        name: string;
+        language: string;
+        parameters: { header: string[]; body: string[] };
+    }) => Promise<boolean>;
     sending?: boolean;
     replyingTo?: Message | null;
     onCancelReply?: () => void;
@@ -147,6 +181,102 @@ function ConversationComposer({
     onFileChange?: (file: File | null) => void;
 }) {
     const isWhatsApp = platform === 'WhatsApp';
+
+    const [templateOpen, setTemplateOpen] = React.useState(false);
+    const [templates, setTemplates] = React.useState<WhatsAppTemplateOption[]>([]);
+    const [templateLoading, setTemplateLoading] = React.useState(false);
+    const [templateError, setTemplateError] = React.useState<string | null>(null);
+    const [selectedTemplateKey, setSelectedTemplateKey] = React.useState('');
+    const [templateHeaderValues, setTemplateHeaderValues] = React.useState<string[]>([]);
+    const [templateBodyValues, setTemplateBodyValues] = React.useState<string[]>([]);
+
+    const getTemplateKey = (template: WhatsAppTemplateOption) =>
+        `${template.id}::${template.name}::${template.language}`;
+
+    const selectedTemplate = templates.find(
+        (template) => getTemplateKey(template) === selectedTemplateKey
+    );
+
+    const loadTemplates = async () => {
+        if (!conversationId) {
+            setTemplateError('Open a WhatsApp conversation before loading templates.');
+            return;
+        }
+
+        setTemplateLoading(true);
+        setTemplateError(null);
+
+        try {
+            const response = await fetch(
+                makeAppPath(`/api/inbox/${encodeURIComponent(conversationId)}/whatsapp/templates`),
+                { method: 'GET', cache: 'no-store' }
+            );
+            const result = await response.json();
+
+            if (!response.ok || !result.success || !Array.isArray(result.templates)) {
+                throw new Error(result.error || 'Unable to load approved WhatsApp templates.');
+            }
+
+            setTemplates(result.templates as WhatsAppTemplateOption[]);
+            setSelectedTemplateKey('');
+            setTemplateHeaderValues([]);
+            setTemplateBodyValues([]);
+        } catch (error) {
+            setTemplates([]);
+            setSelectedTemplateKey('');
+            setTemplateHeaderValues([]);
+            setTemplateBodyValues([]);
+            setTemplateError(
+                error instanceof Error ? error.message : 'Unable to load WhatsApp templates.'
+            );
+        } finally {
+            setTemplateLoading(false);
+        }
+    };
+
+    const handleTemplateSelection = (key: string) => {
+        setSelectedTemplateKey(key);
+        const template = templates.find((item) => getTemplateKey(item) === key);
+        setTemplateHeaderValues(
+            template ? template.requiredParameters.header.map(() => '') : []
+        );
+        setTemplateBodyValues(
+            template ? template.requiredParameters.body.map(() => '') : []
+        );
+    };
+
+    const renderTemplatePreview = (text: string, values: string[]) =>
+        text.replace(/{{\s*(\d+)\s*}}/g, (match, number: string) =>
+            values[Number(number) - 1]?.trim() || match
+        );
+
+    const templatePreviewHeader = selectedTemplate?.headerText
+        ? renderTemplatePreview(selectedTemplate.headerText, templateHeaderValues)
+        : '';
+    const templatePreviewBody = selectedTemplate
+        ? renderTemplatePreview(selectedTemplate.bodyText, templateBodyValues)
+        : '';
+
+    const templateCanSubmit = Boolean(
+        selectedTemplate &&
+        selectedTemplate.supported &&
+        onSubmitTemplate &&
+        templateHeaderValues.every((value) => value.trim().length > 0) &&
+        templateBodyValues.every((value) => value.trim().length > 0)
+    );
+
+    const submitTemplate = async () => {
+        if (!templateCanSubmit || !selectedTemplate || sending || !onSubmitTemplate) return;
+
+        await onSubmitTemplate({
+            name: selectedTemplate.name,
+            language: selectedTemplate.language,
+            parameters: {
+                header: templateHeaderValues.map((value) => value.trim()),
+                body: templateBodyValues.map((value) => value.trim()),
+            },
+        });
+    };
 
     type InteractiveDraft = {
         body: string;
@@ -343,15 +473,36 @@ function ConversationComposer({
             ) : null}
 
             {isWhatsApp ? (
-                <button
-                    type="button"
-                    disabled={disabled || sending || !!selectedFile}
-                    onClick={() => setInteractiveOpen((open) => !open)}
-                    className="mb-3 inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50"
-                >
-                    <ListChecks className="h-4 w-4" />
-                    {interactiveOpen ? 'Close interactive builder' : 'Create buttons / list'}
-                </button>
+                <div className="mb-3 flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        disabled={disabled || sending || !!selectedFile}
+                        onClick={() => {
+                            const nextOpen = !interactiveOpen;
+                            setInteractiveOpen(nextOpen);
+                            if (nextOpen) setTemplateOpen(false);
+                        }}
+                        className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50"
+                    >
+                        <ListChecks className="h-4 w-4" />
+                        {interactiveOpen ? 'Close interactive builder' : 'Create buttons / list'}
+                    </button>
+                    <button
+                        type="button"
+                        disabled={disabled || sending || !!selectedFile}
+                        onClick={() => {
+                            const nextOpen = !templateOpen;
+                            setTemplateOpen(nextOpen);
+                            if (nextOpen) {
+                                setInteractiveOpen(false);
+                                void loadTemplates();
+                            }
+                        }}
+                        className="inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50"
+                    >
+                        Templates
+                    </button>
+                </div>
             ) : null}
 
             {isWhatsApp && interactiveOpen ? (
@@ -511,6 +662,168 @@ function ConversationComposer({
                             ? 'Sending...'
                             : `Send ${interactiveType === 'button' ? 'reply buttons' : 'list message'}`}
                     </button>
+                </div>
+            ) : null}
+
+            {isWhatsApp && templateOpen ? (
+                <div className="mb-3 space-y-3 rounded-lg border bg-muted/20 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                        <div>
+                            <p className="text-sm font-semibold">Approved WhatsApp templates</p>
+                            <p className="text-xs text-muted-foreground">
+                                Approved templates can be used to start a conversation outside the 24-hour customer service window.
+                            </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                            <button
+                                type="button"
+                                disabled={templateLoading || sending}
+                                onClick={() => void loadTemplates()}
+                                className="rounded px-2 py-1 text-xs text-primary hover:bg-muted disabled:opacity-50"
+                            >
+                                Refresh
+                            </button>
+                            <button
+                                type="button"
+                                disabled={sending}
+                                onClick={() => setTemplateOpen(false)}
+                                className="rounded px-2 py-1 text-xs hover:bg-muted"
+                            >
+                                Close
+                            </button>
+                        </div>
+                    </div>
+
+                    {templateLoading ? (
+                        <p className="text-sm text-muted-foreground">Loading approved templates...</p>
+                    ) : null}
+
+                    {templateError ? (
+                        <p role="alert" className="rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive">
+                            {templateError}
+                        </p>
+                    ) : null}
+
+                    {!templateLoading && !templateError && templates.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                            No approved templates were returned for this connected WhatsApp Business Account.
+                        </p>
+                    ) : null}
+
+                    {templates.length > 0 ? (
+                        <div className="space-y-3">
+                            <div className="space-y-1">
+                                <label className="text-xs font-medium" htmlFor="whatsapp-template-select">
+                                    Choose a template
+                                </label>
+                                <select
+                                    id="whatsapp-template-select"
+                                    value={selectedTemplateKey}
+                                    onChange={(event) => handleTemplateSelection(event.target.value)}
+                                    disabled={templateLoading || sending}
+                                    className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+                                >
+                                    <option value="">Select an approved template...</option>
+                                    {templates.map((template) => (
+                                        <option key={getTemplateKey(template)} value={getTemplateKey(template)}>
+                                            {template.name} · {template.language} · {template.category}
+                                            {!template.supported ? ' · Not supported in composer' : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            {selectedTemplate ? (
+                                <div className="space-y-3">
+                                    <p className="text-xs text-muted-foreground">
+                                        Category: {selectedTemplate.category} · Language: {selectedTemplate.language}
+                                    </p>
+
+                                    {!selectedTemplate.supported ? (
+                                        <p role="alert" className="rounded-md border border-destructive/40 px-3 py-2 text-sm text-destructive">
+                                            {selectedTemplate.unsupportedReason || 'This template format is not supported by the current composer.'}
+                                        </p>
+                                    ) : null}
+
+                                    {selectedTemplate.requiredParameters.header.map((placeholder, index) => (
+                                        <div key={`header-${index}`} className="space-y-1">
+                                            <label className="text-xs font-medium">
+                                                Header variable {index + 1} ({placeholder})
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={templateHeaderValues[index] ?? ''}
+                                                maxLength={1024}
+                                                disabled={sending || !selectedTemplate.supported}
+                                                onChange={(event) => setTemplateHeaderValues((current) =>
+                                                    current.map((value, itemIndex) => itemIndex === index ? event.target.value : value)
+                                                )}
+                                                placeholder={`Value for ${placeholder}`}
+                                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                            />
+                                        </div>
+                                    ))}
+
+                                    {selectedTemplate.requiredParameters.body.map((placeholder, index) => (
+                                        <div key={`body-${index}`} className="space-y-1">
+                                            <label className="text-xs font-medium">
+                                                Message variable {index + 1} ({placeholder})
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={templateBodyValues[index] ?? ''}
+                                                maxLength={1024}
+                                                disabled={sending || !selectedTemplate.supported}
+                                                onChange={(event) => setTemplateBodyValues((current) =>
+                                                    current.map((value, itemIndex) => itemIndex === index ? event.target.value : value)
+                                                )}
+                                                placeholder={`Value for ${placeholder}`}
+                                                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                                            />
+                                        </div>
+                                    ))}
+
+                                    <div className="space-y-2 rounded-md border bg-background p-3">
+                                        <p className="text-xs font-semibold text-muted-foreground">Message preview</p>
+                                        {templatePreviewHeader ? (
+                                            <p className="whitespace-pre-wrap break-words text-sm font-semibold">
+                                                {templatePreviewHeader}
+                                            </p>
+                                        ) : null}
+                                        <p className="whitespace-pre-wrap break-words text-sm">
+                                            {templatePreviewBody}
+                                        </p>
+                                        {selectedTemplate.footerText ? (
+                                            <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">
+                                                {selectedTemplate.footerText}
+                                            </p>
+                                        ) : null}
+                                        {selectedTemplate.buttons?.length ? (
+                                            <div className="space-y-1 border-t pt-2">
+                                                {selectedTemplate.buttons.map((button, index) => (
+                                                    <div
+                                                        key={`${button.type}-${index}`}
+                                                        className="rounded-md border px-3 py-2 text-center text-xs font-medium"
+                                                    >
+                                                        {button.text}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : null}
+                                    </div>
+
+                                    <button
+                                        type="button"
+                                        disabled={!templateCanSubmit || sending}
+                                        onClick={() => void submitTemplate()}
+                                        className="w-full rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        {sending ? 'Sending...' : 'Send approved template'}
+                                    </button>
+                                </div>
+                            ) : null}
+                        </div>
+                    ) : null}
                 </div>
             ) : null}
 
@@ -865,6 +1178,7 @@ export default function ConversationPage() {
                             status: getWhatsAppMessageStatus(message),
                             attachments: (message.platformInfo as { attachments?: Message['attachments'] } | null)?.attachments,
                             interactive: (message.platformInfo as { interactive?: Message['interactive'] } | null)?.interactive,
+                            template: (message.platformInfo as { template?: Message['template'] } | null)?.template,
                         })));
                         setOlderCursor((conversation.moreDetails as any)?.fetchState?.olderCursor ?? '');
                         setNewerCursor((conversation.moreDetails as any)?.fetchState?.newerCursor ?? '');
@@ -904,7 +1218,7 @@ export default function ConversationPage() {
             if (conversation.platform !== 'Instagram' && oldestStored) {
                 const dbMessages = await getOlderMessagesFromDatabase(conversationId, oldestStored);
                 if (dbMessages.length) {
-                    setMessages((current) => [...dbMessages.map((message) => ({ id: message.id, text: message.content, sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' as const : 'user' as const, timestamp: message.messageTime, status: getWhatsAppMessageStatus(message), attachments: (message.platformInfo as any)?.attachments, interactive: (message.platformInfo as any)?.interactive })), ...current]);
+                    setMessages((current) => [...dbMessages.map((message) => ({ id: message.id, text: message.content, sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' as const : 'user' as const, timestamp: message.messageTime, status: getWhatsAppMessageStatus(message), attachments: (message.platformInfo as any)?.attachments, interactive: (message.platformInfo as any)?.interactive, template: (message.platformInfo as any)?.template })), ...current]);
                     requestAnimationFrame(() => { element.scrollTop += element.scrollHeight - previousHeight; });
                     return;
                 }
@@ -953,7 +1267,7 @@ export default function ConversationPage() {
             if (newest) {
                 const dbMessages = await getNewerMessagesFromDatabase(conversationId, newest);
                 if (dbMessages.length) {
-                    setMessages((current) => [...current, ...dbMessages.map((message) => ({ id: message.id, text: message.content, sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' as const : 'user' as const, timestamp: message.messageTime, status: getWhatsAppMessageStatus(message), attachments: (message.platformInfo as any)?.attachments, interactive: (message.platformInfo as any)?.interactive }))]);
+                    setMessages((current) => [...current, ...dbMessages.map((message) => ({ id: message.id, text: message.content, sender: message.direction === 'sent' || message.direction === 'system' ? 'agent' as const : 'user' as const, timestamp: message.messageTime, status: getWhatsAppMessageStatus(message), attachments: (message.platformInfo as any)?.attachments, interactive: (message.platformInfo as any)?.interactive, template: (message.platformInfo as any)?.template }))]);
                     return;
                 }
             }
@@ -1076,6 +1390,72 @@ export default function ConversationPage() {
                     : 'An unknown error occurred.',
                 variant: 'destructive',
             });
+        } finally {
+            setSending(false);
+        }
+    };
+
+    const handleSendTemplate = async (draft: {
+        name: string;
+        language: string;
+        parameters: { header: string[]; body: string[] };
+    }): Promise<boolean> => {
+        if (!conversation || conversation.platform !== 'WhatsApp') return false;
+
+        setSending(true);
+
+        try {
+            const response = await fetch(
+                makeAppPath(`/api/inbox/${encodeURIComponent(conversationId)}/whatsapp/templates/send`),
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(draft),
+                }
+            );
+
+            const result = await response.json();
+            if (!response.ok || !result.success || !result.message) {
+                throw new Error(result.error || 'Failed to send WhatsApp template.');
+            }
+
+            const savedMessage = result.message;
+            const template = savedMessage.platformInfo?.template as Message['template'];
+            const preview = savedMessage.content || template?.bodyText || `Template: ${draft.name}`;
+
+            setMessages((current) => [
+                ...current,
+                {
+                    id: savedMessage.id,
+                    text: preview,
+                    sender: 'agent',
+                    timestamp: savedMessage.messageTime,
+                    status: 'sent',
+                    template,
+                },
+            ]);
+
+            setConversation((current) => current
+                ? {
+                    ...current,
+                    lastMessage: preview,
+                    lastMessageAt: savedMessage.messageTime,
+                    unread: false,
+                }
+                : current
+            );
+
+            setReplyingTo(null);
+            return true;
+        } catch (error) {
+            toast({
+                title: 'Failed to send WhatsApp template',
+                description: error instanceof Error
+                    ? error.message
+                    : 'An unknown error occurred.',
+                variant: 'destructive',
+            });
+            return false;
         } finally {
             setSending(false);
         }
@@ -1314,6 +1694,41 @@ export default function ConversationPage() {
                                     {msg.replyTo ? <div className="mb-2 border-l-2 border-current/40 pl-2 text-xs opacity-70">Replying to: {msg.replyTo.text || 'Unsupported message'}</div> : null}
                                     {msg.text ? <p className="text-sm whitespace-pre-wrap break-words">{msg.text}</p> : null}
 
+                                    {msg.template ? (
+                                        <div className="mt-3 space-y-2 rounded-md border border-current/20 p-3 text-xs">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span className="font-semibold">WhatsApp template</span>
+                                                {msg.template.category ? (
+                                                    <span className="rounded bg-current/10 px-2 py-0.5 uppercase">
+                                                        {msg.template.category}
+                                                    </span>
+                                                ) : null}
+                                            </div>
+                                            <p className="opacity-75">
+                                                {msg.template.name}{msg.template.language ? ` · ${msg.template.language}` : ''}
+                                            </p>
+                                            {msg.template.headerText ? (
+                                                <p className="whitespace-pre-wrap break-words font-semibold">
+                                                    {msg.template.headerText}
+                                                </p>
+                                            ) : null}
+                                            {msg.template.footerText ? (
+                                                <p className="whitespace-pre-wrap break-words opacity-75">
+                                                    {msg.template.footerText}
+                                                </p>
+                                            ) : null}
+                                            {msg.template.buttons?.length ? (
+                                                <div className="space-y-1 border-t border-current/20 pt-2">
+                                                    {msg.template.buttons.map((button, index) => (
+                                                        <div key={`${button.type}-${index}`} className="rounded border border-current/20 px-2 py-1.5 text-center">
+                                                            {button.text}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            ) : null}
+                                        </div>
+                                    ) : null}
+
                                     {msg.interactive?.type === 'button' || msg.interactive?.type === 'list' ? (
                                         <div className="mt-3 space-y-2">
                                             <p className="text-xs font-medium opacity-70">
@@ -1387,6 +1802,7 @@ export default function ConversationPage() {
                 onSubmit={handleSendReply}
                 onSubmitMedia={handleSendMedia}
                 onSubmitInteractive={handleSendInteractive}
+                onSubmitTemplate={handleSendTemplate}
                 sending={sending}
                 replyingTo={replyingTo}
                 onCancelReply={() => setReplyingTo(null)}
