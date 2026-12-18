@@ -104,7 +104,21 @@ export async function POST(
   try {
     // Basic same-origin protection for the cookie-authenticated POST route.
     const origin = request.headers.get('origin');
-    if (!origin || new URL(origin).host !== new URL(request.url).host) {
+    const requestHost = request.headers.get('host');
+
+    let originHost = '';
+
+    try {
+      originHost = origin ? new URL(origin).host : '';
+    } catch {
+      originHost = '';
+    }
+
+    if (
+      !requestHost ||
+      !originHost ||
+      originHost.toLowerCase() !== requestHost.toLowerCase()
+    ) {
       return NextResponse.json(
         { success: false, error: 'Invalid request origin.' },
         { status: 403 },
