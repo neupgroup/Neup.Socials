@@ -9,6 +9,10 @@ import {
   parseWhatsAppGraphApiResponse,
   getWhatsAppGraphApiErrorMessage,
 } from '@/services/whatsapp/graph-api';
+import {
+  assertWhatsAppRecipient,
+  type WhatsAppRecipient,
+} from '@/services/whatsapp/recipient';
 
 const API_VERSION = 'v25.0';
 const GRAPH_API_BASE_URL = getWhatsAppGraphApiBaseUrl(API_VERSION);
@@ -23,6 +27,7 @@ export type WhatsAppTemplateComponent = {
   };
   buttons?: Array<{
     type?: string;
+    otp_type?: string;
     text?: string;
     url?: string;
   }>;
@@ -118,10 +123,11 @@ export async function getWhatsAppMessageTemplates(
 export async function sendWhatsAppTemplateMessage(
   accessToken: string,
   phoneNumberId: string,
-  recipientPhoneNumber: string,
+  recipient: WhatsAppRecipient,
   template: {
     name: string;
     language: string;
+    requiresPhoneNumber?: boolean;
     components?: Array<{
       type: 'header' | 'body';
       parameters: Array<{ type: 'text'; text: string }>;
@@ -129,8 +135,16 @@ export async function sendWhatsAppTemplateMessage(
   },
   messagingAccountId?: string,
 ): Promise<SendTemplateResponse> {
-  if (!accessToken || !phoneNumberId || !recipientPhoneNumber) {
+  if (!accessToken || !phoneNumberId) {
     throw new Error('WhatsApp credentials or recipient are missing.');
+  }
+
+  const recipientFields = assertWhatsAppRecipient(recipient);
+
+  if (template.requiresPhoneNumber && !recipientFields.to) {
+    throw new Error(
+      'One-tap, zero-tap, and copy-code WhatsApp authentication templates require a phone number and cannot be sent to a BSUID-only recipient.',
+    );
   }
 
   if (!template.name || !template.language) {
@@ -150,7 +164,7 @@ export async function sendWhatsAppTemplateMessage(
       ...(messagingAccountId
         ? { messaging_account_id: messagingAccountId }
         : {}),
-      to: recipientPhoneNumber,
+      ...recipientFields,
       type: 'template',
       template: {
         name: template.name,

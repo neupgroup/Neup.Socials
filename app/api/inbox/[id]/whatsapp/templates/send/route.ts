@@ -13,8 +13,13 @@ import {
 } from '@/services/whatsapp/api.templates';
 import {
   analyzeWhatsAppTemplate,
+  isPhoneRequiredWhatsAppAuthenticationTemplate,
   renderWhatsAppTemplateText,
 } from '@/services/whatsapp/template-utils';
+import {
+  resolveWhatsAppRecipient,
+  WhatsAppRecipientError,
+} from '@/services/whatsapp/recipient';
 
 export const runtime = 'nodejs';
 
@@ -108,6 +113,7 @@ export async function POST(
         channelId: true,
         platform: true,
         contactId: true,
+        moreDetails: true,
       },
     });
 
@@ -129,6 +135,11 @@ export async function POST(
         { status: 404 },
       );
     }
+
+    const recipient = resolveWhatsAppRecipient(
+      conversation.moreDetails,
+      conversation.contactId,
+    );
 
     if (!account.encryptedToken || !account.platformId) {
       return NextResponse.json(
@@ -161,6 +172,19 @@ export async function POST(
     if (!template) {
       return NextResponse.json(
         { success: false, error: 'This template is not currently approved for the connected WhatsApp account.' },
+        { status: 400 },
+      );
+    }
+
+    const requiresPhoneNumber =
+      isPhoneRequiredWhatsAppAuthenticationTemplate(template);
+
+    if (requiresPhoneNumber && !recipient.to) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'One-tap, zero-tap, and copy-code WhatsApp authentication templates require a phone number and cannot be sent to a BSUID-only recipient.',
+        },
         { status: 400 },
       );
     }
@@ -223,8 +247,8 @@ export async function POST(
     const result = await sendWhatsAppTemplateMessage(
       accessToken,
       account.platformId,
-      conversation.contactId,
-      { name, language, components },
+      recipient,
+      { name, language, components, requiresPhoneNumber },
       typeof metadata.wabaId === 'string' ? metadata.wabaId : undefined,
     );
 
@@ -302,6 +326,13 @@ export async function POST(
       },
     });
   } catch (error) {
+    if (error instanceof WhatsAppRecipientError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 400 },
+      );
+    }
+
     console.error('[WhatsApp template send] Request failed.');
 
     return NextResponse.json(

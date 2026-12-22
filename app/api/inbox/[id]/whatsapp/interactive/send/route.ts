@@ -10,6 +10,10 @@ import {
   sendWhatsAppInteractiveMessage,
   type WhatsAppInteractiveDraft,
 } from '@/services/whatsapp/api.send-message';
+import {
+  resolveWhatsAppRecipient,
+  WhatsAppRecipientError,
+} from '@/services/whatsapp/recipient';
 
 export const runtime = 'nodejs';
 
@@ -161,6 +165,7 @@ export async function POST(
         channelId: true,
         platform: true,
         contactId: true,
+        moreDetails: true,
       },
     });
 
@@ -182,6 +187,11 @@ export async function POST(
         { status: 404 },
       );
     }
+
+    const recipient = resolveWhatsAppRecipient(
+      conversation.moreDetails,
+      conversation.contactId,
+    );
 
     if (!account.encryptedToken || !account.platformId) {
       return NextResponse.json(
@@ -227,7 +237,7 @@ export async function POST(
     const result = await sendWhatsAppInteractiveMessage(
       accessToken,
       account.platformId,
-      conversation.contactId,
+      recipient,
     draft,
       messagingAccountId,
     );
@@ -289,6 +299,13 @@ export async function POST(
       },
     });
   } catch (error) {
+    if (error instanceof WhatsAppRecipientError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 400 },
+      );
+    }
+
     console.error('[WhatsApp interactive send] Request failed.');
 
     return NextResponse.json(

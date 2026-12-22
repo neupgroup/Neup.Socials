@@ -16,6 +16,10 @@ import { sendFacebookMessage } from '@/services/platform/facebook/message.send';
 import { decrypt } from "@neup/core/helpers/crypto";
 import { recordOutgoingMessageAction } from '@/services/messages/actions';
 import { getInboxAccount, getOwnedInboxConversation } from '@/services/inbox/account-data';
+import {
+    getWhatsAppFallbackName,
+    resolveWhatsAppRecipient,
+} from '@/services/whatsapp/recipient';
 
 /**
  * Represents the result of an outgoing message operation.
@@ -87,7 +91,10 @@ export async function sendReplyAction(
             if (!accountData) {
                 throw new Error(`WhatsApp account with ID ${channelId} not found.`);
             }
-            if (conversationId && !(await getOwnedInboxConversation(conversationId, accountData))) {
+            const localConversation = conversationId
+                ? await getOwnedInboxConversation(conversationId, accountData)
+                : null;
+            if (conversationId && !localConversation) {
                 throw new Error('Conversation not found or access denied.');
             }
             if (!accountData.encryptedToken || !accountData.platformId) {
@@ -105,11 +112,15 @@ export async function sendReplyAction(
               typeof metadata.wabaId === "string"
                 ? metadata.wabaId
                 : undefined;
+            const whatsappRecipient = resolveWhatsAppRecipient(
+                localConversation?.moreDetails,
+                localConversation?.contactId ?? recipientId,
+            );
 
             const result = await sendWhatsAppMessage(
               accessToken,
               phoneNumberId,
-              recipientId,
+              whatsappRecipient,
               message,
               messagingAccountId
             );
@@ -122,8 +133,8 @@ export async function sendReplyAction(
             await recordOutgoingMessageAction({
                 conversationId,
                 channelId,
-                contactId: recipientId,
-                contactName: contactName || `WhatsApp User ${recipientId.slice(-6)}`,
+                contactId: localConversation?.contactId ?? recipientId,
+                contactName: contactName || localConversation?.contactName || getWhatsAppFallbackName(whatsappRecipient.to),
                 platform: 'WhatsApp',
                 text: message,
                 platformMessageId: messageId,

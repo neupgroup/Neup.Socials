@@ -17,6 +17,10 @@ import {
   sendWhatsAppMediaMessage,
   type WhatsAppOutgoingMediaType,
 } from '@/services/whatsapp/api.send-media';
+import {
+  resolveWhatsAppRecipient,
+  WhatsAppRecipientError,
+} from '@/services/whatsapp/recipient';
 
 export const runtime = 'nodejs';
 
@@ -199,6 +203,7 @@ export async function POST(
         channelId: true,
         platform: true,
         contactId: true,
+        moreDetails: true,
         contactName: true,
         avatar: true,
       },
@@ -225,6 +230,11 @@ export async function POST(
         { status: 404 },
       );
     }
+
+    const recipient = resolveWhatsAppRecipient(
+      conversation.moreDetails,
+      conversation.contactId,
+    );
 
     if (!account.encryptedToken || !account.platformId) {
       return NextResponse.json(
@@ -270,7 +280,7 @@ export async function POST(
       accessToken,
       phoneNumberId: account.platformId,
       messagingAccountId,
-      recipientPhoneNumber: conversation.contactId,
+      recipient,
       mediaId: uploadedMediaId,
       mediaType: policy.type,
       caption,
@@ -350,6 +360,13 @@ export async function POST(
       error instanceof Error
         ? error.message
         : 'Unable to send WhatsApp media.';
+
+    if (error instanceof WhatsAppRecipientError) {
+      return NextResponse.json(
+        { success: false, error: message },
+        { status: 400 },
+      );
+    }
 
     console.error('[WhatsApp media send] Request failed.');
 

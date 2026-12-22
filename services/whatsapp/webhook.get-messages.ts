@@ -14,6 +14,7 @@
 
 import { dataStore } from '@/services/repositories';
 import { decrypt } from '@neup/core/helpers/crypto';
+import { getWhatsAppFallbackName } from '@/services/whatsapp/recipient';
 import {
   downloadAndStoreWhatsAppMedia,
   removeStoredWhatsAppMedia,
@@ -27,9 +28,12 @@ type MessageContext = {
   text: string;
   timestamp: string;
   type: 'text' | 'call' | 'interactive' | WhatsAppMediaType;
-  fromPhoneNumber: string;
+  fromIdentifier: string;
+  phoneNumber?: string;
+  userId?: string;
   businessPhoneNumberId?: string;
   userProfileName?: string;
+  userProfileUsername?: string;
   callEvent?: string | null;
   media?: {
     mediaId: string;
@@ -46,17 +50,49 @@ type MessageContext = {
 };
 
 function extractCommonInfo(value: any, item: any) {
-  const fromPhoneNumber = item.from;
+  const fromIdentifier = item.from ?? item.from_user_id;
   const businessPhoneNumberId = value.metadata?.phone_number_id;
-  const contact = value.contacts?.find(
-    (entry: any) => entry.wa_id === fromPhoneNumber
-  );
-  const userProfileName = contact?.profile?.name || 'Unknown User';
+  const normalizeMatchId = (id: unknown) => {
+    if (typeof id !== 'string' || !id.trim()) return undefined;
+    const trimmed = id.trim();
+    return /^\+?\d+$/.test(trimmed) ? trimmed.replace(/^\+/, '') : trimmed;
+  };
+  const incomingIds = [fromIdentifier, item.from_user_id, item.from_parent_user_id]
+    .map(normalizeMatchId)
+    .filter((id): id is string => Boolean(id));
+  const contact = value.contacts?.find((entry: any) => {
+    const contactIds = [entry.wa_id, entry.user_id, entry.parent_user_id]
+      .map(normalizeMatchId)
+      .filter((id): id is string => Boolean(id));
+    return incomingIds.some((id) => contactIds.includes(id));
+  });
+  const userProfileName = typeof contact?.profile?.name === 'string'
+    ? contact.profile.name.trim() || undefined
+    : undefined;
+  const userProfileUsername = typeof contact?.profile?.username === 'string'
+    ? contact.profile.username.trim().replace(/^@/, '') || undefined
+    : undefined;
+  const phoneNumber = typeof contact?.wa_id === 'string' && /^\+?\d+$/.test(contact.wa_id)
+    ? contact.wa_id
+    : typeof fromIdentifier === 'string' && /^\+?\d+$/.test(fromIdentifier)
+      ? fromIdentifier
+      : undefined;
 
   return {
-    fromPhoneNumber,
+    fromIdentifier,
+    phoneNumber,
+    userId: typeof contact?.user_id === 'string'
+      ? contact.user_id
+      : typeof item.from_user_id === 'string'
+        ? item.from_user_id
+        : typeof contact?.parent_user_id === 'string'
+          ? contact.parent_user_id
+          : typeof item.from_parent_user_id === 'string'
+            ? item.from_parent_user_id
+            : undefined,
     businessPhoneNumberId,
     userProfileName,
+    userProfileUsername,
   };
 }
 
@@ -67,6 +103,40 @@ function isPrismaUniqueConstraintError(error: unknown): boolean {
     'code' in error &&
     (error as { code?: string }).code === 'P2002'
   );
+}
+
+function normalizeWhatsAppContactId(identifier: string) {
+  if (!/^\+?\d+$/.test(identifier) || identifier.startsWith('+')) return identifier;
+  return `+${identifier}`;
+}
+
+function getWhatsAppProfileDetails(conversation: any) {
+  const details = conversation.moreDetails && typeof conversation.moreDetails === 'object'
+    ? conversation.moreDetails as Record<string, unknown>
+    : {};
+  const currentProfile = details.whatsappProfile && typeof details.whatsappProfile === 'object'
+    ? details.whatsappProfile as Record<string, unknown>
+    : {};
+
+  return { details, currentProfile };
+}
+
+function getWhatsAppAvatarLabel(name: string | undefined, contactId: string) {
+  if (name) {
+    const words = name.trim().split(/\s+/).filter(Boolean);
+    if (words.length) {
+      return (words.length > 1
+        ? words.slice(0, 2).map((word) => word[0]).join('')
+        : words[0].slice(0, 2)
+      ).toUpperCase();
+    }
+  }
+
+  return contactId.replace(/\D/g, '').slice(-2) || 'WA';
+}
+
+function isGeneratedWhatsAppName(name: string) {
+  return /^(?:unknown user|whatsapp user(?:\s+\d+)?)$/i.test(name.trim());
 }
 
 async function findUniqueWhatsAppAccount(businessPhoneNumberId: string) {
@@ -100,9 +170,12 @@ async function saveMessageToConversation(context: MessageContext) {
     text,
     timestamp,
     type,
-    fromPhoneNumber,
+    fromIdentifier,
+    phoneNumber,
+    userId,
     businessPhoneNumberId,
     userProfileName,
+    userProfileUsername,
     callEvent,
     media,
     interactive,
@@ -110,7 +183,7 @@ async function saveMessageToConversation(context: MessageContext) {
 
   if (
     !platformMessageId ||
-    !fromPhoneNumber ||
+    !fromIdentifier ||
     !businessPhoneNumberId ||
     !timestamp
   ) {
@@ -135,7 +208,7 @@ async function saveMessageToConversation(context: MessageContext) {
   }
 
   console.log(
-    `[WhatsApp Webhook] Processing ${type} from ${fromPhoneNumber}`
+    `[WhatsApp Webhook] Processing ${type} from ${fromIdentifier}`
   );
 
   const account = await findUniqueWhatsAppAccount(businessPhoneNumberId);
@@ -169,21 +242,19 @@ async function saveMessageToConversation(context: MessageContext) {
     return;
   }
 
-  let conversation =
-    (await dataStore.conversations.findByContactAndChannel(
-      fromPhoneNumber,
-      channelId
-    )) ??
-    (await dataStore.conversations.findByContactAndChannel(
-      fromPhoneNumber.startsWith('+')
-        ? fromPhoneNumber.slice(1)
-        : `+${fromPhoneNumber}`,
-      channelId
-    ));
-
-  const finalContactId = fromPhoneNumber.startsWith('+')
-    ? fromPhoneNumber
-    : `+${fromPhoneNumber}`;
+  const phoneContactId = phoneNumber ? normalizeWhatsAppContactId(phoneNumber) : undefined;
+  const finalContactId = userId || phoneContactId || normalizeWhatsAppContactId(fromIdentifier);
+  const contactIdCandidates = [...new Set([
+    finalContactId,
+    ...(phoneContactId ? [phoneContactId] : []),
+    ...(phoneContactId?.startsWith('+') ? [phoneContactId.slice(1)] : []),
+    fromIdentifier,
+  ])];
+  let conversation: any = null;
+  for (const contactId of contactIdCandidates) {
+    conversation = await dataStore.conversations.findByContactAndChannel(contactId, channelId);
+    if (conversation) break;
+  }
 
   const mediaLabels: Record<WhatsAppMediaType, string> = {
     image: 'Photo',
@@ -198,16 +269,27 @@ async function saveMessageToConversation(context: MessageContext) {
       ? `Call: ${callEvent}`
       : text || (media ? mediaLabels[type as WhatsAppMediaType] : '');
 
+  const usernameLabel = userProfileUsername ? `@${userProfileUsername}` : undefined;
+  const contactName = userProfileName || usernameLabel || getWhatsAppFallbackName(phoneNumber);
+  const whatsappProfile = {
+    ...(userProfileName ? { name: userProfileName } : {}),
+    ...(userProfileUsername ? { username: userProfileUsername } : {}),
+    ...(phoneNumber ? { phoneNumber: normalizeWhatsAppContactId(phoneNumber) } : {}),
+    ...(userId ? { userId } : {}),
+  };
+  const hasWhatsAppProfileDetails = Object.keys(whatsappProfile).length > 0;
+
   if (!conversation) {
     conversation = await dataStore.conversations.create({
       contactId: finalContactId,
-      contactName: userProfileName || 'Unknown User',
+      contactName,
       platform: 'WhatsApp',
       channelId,
       lastMessage: null,
       lastMessageAt: null,
       unread: false,
-      avatar: '',
+      avatar: getWhatsAppAvatarLabel(userProfileName, finalContactId),
+      ...(hasWhatsAppProfileDetails ? { moreDetails: { whatsappProfile } } : {}),
     });
   }
 
@@ -279,7 +361,7 @@ async function saveMessageToConversation(context: MessageContext) {
       messageTime: msgTimestamp,
       type,
       platformInfo: {
-        sender: fromPhoneNumber,
+        sender: fromIdentifier,
         receiver: channelId,
         ...(callEvent ? { callEvent } : {}),
         ...(interactive ? { interactive } : {}),
@@ -306,10 +388,57 @@ async function saveMessageToConversation(context: MessageContext) {
     throw error;
   }
 
+  const { details: currentDetails, currentProfile } = getWhatsAppProfileDetails(conversation);
+  const currentUsername = typeof currentProfile.username === 'string'
+    ? currentProfile.username.replace(/^@+/, '')
+    : '';
+  const currentProfileName = typeof currentProfile.name === 'string'
+    ? currentProfile.name
+    : '';
+  const currentManualUsername = typeof currentProfile.manualUsername === 'string'
+    ? currentProfile.manualUsername.replace(/^@+/, '')
+    : '';
+  const knownProfileName = userProfileName || (
+    typeof currentProfile.name === 'string' ? currentProfile.name : undefined
+  );
+  const knownProfileUsername = userProfileUsername || currentUsername || undefined;
+  const knownPhoneNumber = phoneNumber || (
+    typeof currentProfile.phoneNumber === 'string'
+      ? currentProfile.phoneNumber
+      : undefined
+  );
+  const refreshedContactName =
+    knownProfileName ||
+    (knownProfileUsername ? `@${knownProfileUsername}` : getWhatsAppFallbackName(knownPhoneNumber));
+  const isLocallyOverriddenDisplayName = Boolean(
+    currentManualUsername && conversation.contactName === `@${currentManualUsername}`
+  );
+  const canRefreshContactName = !isLocallyOverriddenDisplayName && (
+    isGeneratedWhatsAppName(conversation.contactName) ||
+    Boolean(currentProfileName && conversation.contactName === currentProfileName) ||
+    Boolean(currentUsername && conversation.contactName === `@${currentUsername}`)
+  );
   await dataStore.conversations.update(conversation.id, {
+    ...(userId && conversation.contactId !== userId ? { contactId: userId } : {}),
     lastMessage,
     lastMessageAt: msgTimestamp,
     unread: true,
+    ...((knownProfileName || knownProfileUsername || knownPhoneNumber) && canRefreshContactName
+      ? {
+          contactName: refreshedContactName,
+          ...(knownProfileName || knownProfileUsername
+            ? { avatar: getWhatsAppAvatarLabel(knownProfileName || `@${knownProfileUsername}`, finalContactId) }
+            : {}),
+        }
+      : {}),
+    ...(hasWhatsAppProfileDetails
+      ? {
+          moreDetails: {
+            ...currentDetails,
+            whatsappProfile: { ...currentProfile, ...whatsappProfile },
+          },
+        }
+      : {}),
   });
 
   console.log(

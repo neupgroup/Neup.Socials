@@ -5,6 +5,10 @@ import {
   parseWhatsAppGraphApiResponse,
   getWhatsAppGraphApiErrorMessage,
 } from '@/services/whatsapp/graph-api';
+import {
+  assertWhatsAppRecipient,
+  type WhatsAppRecipient,
+} from '@/services/whatsapp/recipient';
 
 const API_VERSION = 'v25.0';
 const GRAPH_API_BASE = getWhatsAppGraphApiBaseUrl(API_VERSION);
@@ -82,7 +86,7 @@ export async function sendWhatsAppMediaMessage(params: {
   accessToken: string;
   phoneNumberId: string;
   messagingAccountId?: string;
-  recipientPhoneNumber: string;
+  recipient: WhatsAppRecipient;
   mediaId: string;
   mediaType: WhatsAppOutgoingMediaType;
   caption?: string;
@@ -92,12 +96,14 @@ export async function sendWhatsAppMediaMessage(params: {
     accessToken,
     phoneNumberId,
     messagingAccountId,
-    recipientPhoneNumber,
+    recipient,
     mediaId,
     mediaType,
     caption,
     fileName,
   } = params;
+
+  const recipientFields = assertWhatsAppRecipient(recipient);
 
   const mediaObject: Record<string, string> = { id: mediaId };
 
@@ -126,7 +132,7 @@ export async function sendWhatsAppMediaMessage(params: {
           ? { messaging_account_id: messagingAccountId }
           : {}),
         recipient_type: 'individual',
-        to: recipientPhoneNumber,
+        ...recipientFields,
         type: mediaType,
         [mediaType]: mediaObject,
       }),

@@ -12,6 +12,10 @@ import {
   parseWhatsAppGraphApiResponse,
   getWhatsAppGraphApiErrorMessage,
 } from '@/services/whatsapp/graph-api';
+import {
+  assertWhatsAppRecipient,
+  type WhatsAppRecipient,
+} from '@/services/whatsapp/recipient';
 
 /**
  * Represents a successful WhatsApp message submission response,
@@ -69,7 +73,7 @@ async function handleApiResponse<T>(res: Response): Promise<T> {
  *
  * @param accessToken The WhatsApp Business access token.
  * @param phoneNumberId The ID of the phone number sending the message.
- * @param recipientPhoneNumber The recipient's phone number.
+ * @param recipient The recipient phone number and/or business-scoped user ID.
  * @param message The text message to send.
  * @returns The response from the WhatsApp API.
  * @throws {Error} When the access token or phone number ID is missing,
@@ -78,7 +82,7 @@ async function handleApiResponse<T>(res: Response): Promise<T> {
 export async function sendTextMessage(
   accessToken: string,
   phoneNumberId: string,
-  recipientPhoneNumber: string,
+  recipient: WhatsAppRecipient,
   message: string,
   messagingAccountId?: string
 ): Promise<SendMessageResponse> {
@@ -86,12 +90,14 @@ export async function sendTextMessage(
     throw new Error('WhatsApp access token or phone number ID are missing.');
   }
 
+  const recipientFields = assertWhatsAppRecipient(recipient);
+
   const endpoint = `${GRAPH_API_BASE_URL}/${phoneNumberId}/messages`;
 
   const body = {
     messaging_product: 'whatsapp',
     ...(messagingAccountId ? { messaging_account_id: messagingAccountId } : {}),
-    to: recipientPhoneNumber,
+    ...recipientFields,
     type: 'text',
     text: {
       body: message,
@@ -131,13 +137,15 @@ export type WhatsAppInteractiveDraft =
 export async function sendWhatsAppInteractiveMessage(
   accessToken: string,
   phoneNumberId: string,
-  recipientPhoneNumber: string,
+  recipient: WhatsAppRecipient,
   message: WhatsAppInteractiveDraft,
   messagingAccountId?: string,
 ): Promise<SendMessageResponse> {
-  if (!accessToken || !phoneNumberId || !recipientPhoneNumber) {
+  if (!accessToken || !phoneNumberId) {
     throw new Error('WhatsApp credentials or recipient are missing.');
   }
+
+  const recipientFields = assertWhatsAppRecipient(recipient);
 
   const interactive =
     message.type === 'button'
@@ -184,7 +192,7 @@ export async function sendWhatsAppInteractiveMessage(
       ...(messagingAccountId
         ? { messaging_account_id: messagingAccountId }
         : {}),
-      to: recipientPhoneNumber,
+      ...recipientFields,
       type: 'interactive',
       interactive,
     }),

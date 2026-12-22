@@ -20,6 +20,23 @@ export type WhatsAppTemplateAnalysis = {
   buttons: Array<{ type: string; text: string }>;
 };
 
+/** Meta requires a phone number for one-tap, zero-tap, and copy-code OTP templates. */
+export function isPhoneRequiredWhatsAppAuthenticationTemplate(
+  template: WhatsAppMessageTemplate,
+): boolean {
+  const isAuthenticationTemplate = String(template.category ?? '').toUpperCase() === 'AUTHENTICATION';
+  const phoneRequiredOtpTypes = new Set(['ONE_TAP', 'ZERO_TAP', 'COPY_CODE']);
+  const otpButtons = (Array.isArray(template.components) ? template.components : [])
+    .filter((component) => String(component.type).toUpperCase() === 'BUTTONS')
+    .flatMap((component) => component.buttons ?? []);
+
+  return otpButtons.some((button) => {
+    const buttonType = String(button.type ?? '').toUpperCase();
+    const otpType = String(button.otp_type ?? '').toUpperCase();
+    return (isAuthenticationTemplate && buttonType === 'OTP') || phoneRequiredOtpTypes.has(otpType);
+  });
+}
+
 function getPlaceholders(text: string): {
   values: string[];
   error?: string;
