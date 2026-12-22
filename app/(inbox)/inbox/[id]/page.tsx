@@ -1,11 +1,11 @@
 'use client';
 
 import * as React from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { Avatar, AvatarFallback, AvatarImage } from '@neup/components/ui/avatar';
 import { Input } from '@neup/components/ui/input';
 import { Button } from '@neup/components/ui/button';
-import { Send, Loader2, Twitter, Facebook, Linkedin, MoreVertical, Phone, Video, Info, ExternalLink, Play, Reply, Check, CheckCheck, AlertCircle, Paperclip, X, ListChecks } from 'lucide-react';
+import { Send, Loader2, Twitter, Facebook, Linkedin, MoreVertical, Phone, Video, Info, ExternalLink, Play, Reply, Check, CheckCheck, AlertCircle, Paperclip, X, ListChecks, UserRound } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { sendReplyAction } from '@/services/inbox/sender';
 import { useToast } from '@neup/core/hooks/useToast';
@@ -16,7 +16,26 @@ import {
     DropdownMenuTrigger,
 } from '@neup/components/ui/dropdown-menu';
 import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@neup/components/ui/alert-dialog';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@neup/components/ui/dialog';
+import {
     getConversationAction,
+    updateConversationInboxAction,
+    updateWhatsAppUsernameAction,
     listConversationMessagesAction,
     listInstagramConversationMessagesAction,
     updateConversationFetchMetadataAction,
@@ -1068,6 +1087,7 @@ type Conversation = {
     platform: string;
     lastMessage: string;
     lastMessageAt: string | null;
+    createdAt?: string | null;
     avatar: string;
     unread: boolean;
 };
@@ -1095,12 +1115,13 @@ const PlatformIcon = ({ platform }: { platform: string }) => {
     if (platform === 'Twitter') return <Twitter {...props} className="text-blue-400" />;
     if (platform === 'Facebook') return <Facebook {...props} className="text-blue-600" />;
     if (platform === 'LinkedIn') return <Linkedin {...props} className="text-blue-700" />;
-    if (platform === 'WhatsApp') return <WhatsAppIcon {...props} className="text-green-500" />;
+    if (platform === 'WhatsApp') return <WhatsAppIcon className="h-4 w-4 text-green-500" />;
     return null;
 };
 
 export default function ConversationPage() {
     const params = useParams();
+    const router = useRouter();
     const conversationId = params.id as string;
 
     const [conversation, setConversation] = React.useState<Conversation | null>(null);
@@ -1114,6 +1135,12 @@ export default function ConversationPage() {
     const [olderCursor, setOlderCursor] = React.useState<string | null>(null);
     const [newerCursor, setNewerCursor] = React.useState<string | null>(null);
     const [loadingOlder, setLoadingOlder] = React.useState(false);
+    const [contactInfoOpen, setContactInfoOpen] = React.useState(false);
+    const [trashConfirmationOpen, setTrashConfirmationOpen] = React.useState(false);
+    const [conversationActionPending, setConversationActionPending] = React.useState(false);
+    const [whatsappUsernameEditing, setWhatsappUsernameEditing] = React.useState(false);
+    const [whatsappUsernameDraft, setWhatsappUsernameDraft] = React.useState('');
+    const [whatsappUsernameSaving, setWhatsappUsernameSaving] = React.useState(false);
 
     const messagesContainerRef = React.useRef<HTMLDivElement>(null);
     const topSentinelRef = React.useRef<HTMLDivElement>(null);
@@ -1121,6 +1148,33 @@ export default function ConversationPage() {
     const topLoadArmedRef = React.useRef(true);
     const isAtBottomRef = React.useRef(true);
     const { toast } = useToast();
+
+    const performInboxAction = async (
+        action: 'archive' | 'unarchive' | 'markUnread' | 'moveToTrash' | 'restoreFromTrash',
+        successTitle: string,
+    ) => {
+        if (!conversation) return;
+
+        setConversationActionPending(true);
+        try {
+            const updated = await updateConversationInboxAction(conversation.id, action);
+            setConversation(updated as Conversation);
+            window.dispatchEvent(new Event('neup:inbox-refresh'));
+            toast({ title: successTitle });
+
+            if (action !== 'markUnread') {
+                router.push('/inbox');
+            }
+        } catch (error) {
+            toast({
+                title: 'Could not update conversation',
+                description: error instanceof Error ? error.message : 'Please try again.',
+                variant: 'destructive',
+            });
+        } finally {
+            setConversationActionPending(false);
+        }
+    };
 
     React.useEffect(() => {
         const fetchConversation = async () => {
@@ -1619,55 +1673,295 @@ export default function ConversationPage() {
         );
     }
 
+    const inboxFolder = (conversation.moreDetails as { inboxFilter?: string } | null)?.inboxFilter;
+    const isArchived = inboxFolder === 'archived';
+    const isTrashed = inboxFolder === 'trash';
+    const folderAction = isTrashed ? 'restoreFromTrash' : isArchived ? 'unarchive' : 'archive';
+    const folderActionLabel = isTrashed
+        ? 'Restore from Trash'
+        : isArchived
+            ? 'Unarchive Conversation'
+            : 'Archive Conversation';
+    const conversationDetails = conversation.moreDetails as {
+        platformInfo?: { username?: string; recipientId?: string; conversationId?: string };
+        whatsappProfile?: { username?: string; manualUsername?: string; phoneNumber?: string; userId?: string };
+    } | null;
+    const platformInfo = conversationDetails?.platformInfo;
+    const isWhatsApp = conversation.platform.toLowerCase() === 'whatsapp';
+    const whatsappProfileUsername = isWhatsApp
+        ? (conversationDetails?.whatsappProfile?.username || platformInfo?.username)?.replace(/^@+/, '')
+        : undefined;
+    const whatsappManualUsername = isWhatsApp
+        ? conversationDetails?.whatsappProfile?.manualUsername?.replace(/^@+/, '')
+        : undefined;
+    const whatsappUsername = whatsappManualUsername || whatsappProfileUsername;
+    const whatsappDisplayName = isWhatsApp && whatsappManualUsername
+        ? `@${whatsappManualUsername}`
+        : conversation.contactName;
+    const headerWhatsAppUsername = whatsappManualUsername && whatsappProfileUsername &&
+        whatsappManualUsername !== whatsappProfileUsername
+        ? whatsappProfileUsername
+        : whatsappUsername;
+    const whatsappNameFallback = conversation.contactName?.trim() ?? '';
+    const whatsappAvatarSource = whatsappUsername || (
+        whatsappNameFallback && !/^(?:WhatsApp User(?:\s+\d+)?|Unknown User|\+?[\d\s().-]+)$/i.test(whatsappNameFallback)
+            ? whatsappNameFallback
+            : ''
+    );
+    const whatsappAvatarInitial = isWhatsApp
+        ? whatsappAvatarSource.replace(/^@+/, '').match(/[\p{L}\p{N}]/u)?.[0]?.toLocaleUpperCase()
+        : undefined;
+    const whatsappPhoneNumber = isWhatsApp
+        ? conversationDetails?.whatsappProfile?.phoneNumber || (/^\+?\d+$/.test(conversation.contactId) ? conversation.contactId : undefined)
+        : undefined;
+    const saveWhatsAppUsername = async () => {
+        if (!conversation || whatsappUsernameSaving) return;
+        const normalizedDraft = whatsappUsernameDraft.trim().replace(/^@+/, '');
+        setWhatsappUsernameSaving(true);
+        try {
+            const updated = await updateWhatsAppUsernameAction(conversation.id, whatsappUsernameDraft);
+            setConversation(updated as Conversation);
+            setWhatsappUsernameEditing(false);
+            window.dispatchEvent(new Event('neup:inbox-refresh'));
+            toast({ title: normalizedDraft ? 'WhatsApp username saved' : 'WhatsApp username cleared' });
+        } catch (error) {
+            toast({
+                title: 'Could not save WhatsApp username',
+                description: error instanceof Error ? error.message : 'Please try again.',
+                variant: 'destructive',
+            });
+        } finally {
+            setWhatsappUsernameSaving(false);
+        }
+    };
+    const lastActivity = conversation.lastMessageAt && !Number.isNaN(Date.parse(conversation.lastMessageAt))
+        ? formatDistanceToNow(new Date(conversation.lastMessageAt), { addSuffix: true })
+        : 'No activity recorded';
+    const createdAt = conversation.createdAt && !Number.isNaN(Date.parse(conversation.createdAt))
+        ? formatDistanceToNow(new Date(conversation.createdAt), { addSuffix: true })
+        : 'Not available';
+
     return (
         <div className="flex h-full min-h-0 flex-col">
             {/* Header */}
-            <div className="sticky top-0 z-20 shrink-0 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+            <div className="sticky top-16 z-20 shrink-0 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
                 <div className="flex items-center justify-between p-4">
                     <div className="flex items-center gap-3">
-                        <Avatar className="h-10 w-10">
-                            <AvatarImage
-                                src={`https://placehold.co/40x40?text=${conversation.avatar}`}
-                                alt={conversation.contactName}
-                            />
-                            <AvatarFallback>{conversation.avatar}</AvatarFallback>
+                        <Avatar className="h-10 w-10" role="img" aria-label={`${conversation.contactName} profile photo unavailable`}>
+                            <AvatarFallback style={{ backgroundColor: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}>
+                                {isWhatsApp
+                                    ? whatsappAvatarInitial || <UserRound className="h-5 w-5" aria-hidden="true" />
+                                    : conversation.avatar}
+                            </AvatarFallback>
                         </Avatar>
                         <div>
-                            <h2 className="font-semibold">{conversation.contactName}</h2>
+                            <h2 className="font-semibold">{whatsappDisplayName}</h2>
                             <div className="text-sm text-muted-foreground flex items-center gap-2">
                                 <PlatformIcon platform={conversation.platform} />
                                 <span>{conversation.platform}</span>
+                                {headerWhatsAppUsername && whatsappDisplayName !== `@${headerWhatsAppUsername}` ? (
+                                    <span className="truncate">· @{headerWhatsAppUsername}</span>
+                                ) : null}
                             </div>
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button type="ghost" variant="tertiary" size="icon">
+                        <Button type="ghost" variant="tertiary" size="icon" disabled aria-label="Voice calling is not configured yet" title="Voice calling is not configured yet">
                             <Phone className="h-4 w-4" />
                         </Button>
-                        <Button type="ghost" variant="tertiary" size="icon">
+                        <Button type="ghost" variant="tertiary" size="icon" disabled aria-label="Video calling is not available" title="Video calling is not available">
                             <Video className="h-4 w-4" />
                         </Button>
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button type="ghost" variant="tertiary" size="icon">
+                                <Button type="ghost" variant="tertiary" size="icon" aria-label="Conversation options">
                                     <MoreVertical className="h-4 w-4" />
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                                <DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => setContactInfoOpen(true)}>
                                     <Info className="h-4 w-4 mr-2" />
                                     Contact Info
                                 </DropdownMenuItem>
-                                <DropdownMenuItem>Archive Conversation</DropdownMenuItem>
-                                <DropdownMenuItem>Mark as Unread</DropdownMenuItem>
-                                <DropdownMenuItem className="text-destructive">
-                                    Delete Conversation
+                                <DropdownMenuItem
+                                    disabled={conversationActionPending}
+                                    onSelect={() => void performInboxAction(
+                                        folderAction,
+                                        isTrashed ? 'Conversation restored' : isArchived ? 'Conversation unarchived' : 'Conversation archived',
+                                    )}
+                                >
+                                    {folderActionLabel}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    disabled={conversationActionPending}
+                                    onSelect={() => void performInboxAction('markUnread', 'Conversation marked as unread')}
+                                >
+                                    Mark as Unread
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                    className="text-destructive"
+                                    disabled={conversationActionPending || isTrashed}
+                                    onSelect={() => setTrashConfirmationOpen(true)}
+                                >
+                                    {isTrashed ? 'Already in Trash' : 'Delete Conversation'}
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
                     </div>
                 </div>
             </div>
+
+            <Dialog open={contactInfoOpen} onOpenChange={setContactInfoOpen}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Contact Info</DialogTitle>
+                        <DialogDescription>
+                            {isWhatsApp
+                                ? 'WhatsApp profile details and local display settings.'
+                                : 'Profile and conversation details.'}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="flex items-center gap-3 rounded-xl border p-4">
+                        <Avatar className="h-12 w-12" role="img" aria-label={`${conversation.contactName} profile photo unavailable`}>
+                            <AvatarFallback style={{ backgroundColor: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}>
+                                {isWhatsApp
+                                    ? whatsappAvatarInitial || <UserRound className="h-6 w-6" aria-hidden="true" />
+                                    : conversation.avatar}
+                            </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                            <p className="truncate font-medium">{whatsappDisplayName}</p>
+                            {isWhatsApp && whatsappManualUsername ? (
+                                <p className="text-sm text-muted-foreground">Local display username</p>
+                            ) : whatsappProfileUsername || platformInfo?.username ? (
+                                <p className="truncate text-sm text-muted-foreground">
+                                    @{whatsappProfileUsername || platformInfo?.username}
+                                </p>
+                            ) : (
+                                <p className="text-sm text-muted-foreground">{conversation.platform} contact</p>
+                            )}
+                            {isWhatsApp ? (
+                                <p className="text-xs text-muted-foreground">Profile photo unavailable</p>
+                            ) : null}
+                        </div>
+                    </div>
+                    <dl className="grid gap-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+                        <dt className="text-muted-foreground">{isWhatsApp ? (whatsappPhoneNumber ? 'Phone number' : 'WhatsApp ID') : 'Contact ID'}</dt>
+                        <dd className="break-all font-medium">{whatsappPhoneNumber || conversation.contactId}</dd>
+                        {isWhatsApp ? <>
+                            <dt className="flex items-center justify-between gap-2 text-muted-foreground">
+                                <span>WhatsApp username</span>
+                                {!whatsappUsernameEditing ? (
+                                    <Button
+                                        type="ghost"
+                                        variant="tertiary"
+                                        size="sm"
+                                        className="h-7 px-2"
+                                        aria-label="Edit WhatsApp username"
+                                        onClick={() => {
+                                            setWhatsappUsernameDraft(whatsappManualUsername || '');
+                                            setWhatsappUsernameEditing(true);
+                                        }}
+                                    >
+                                        {whatsappManualUsername ? 'Edit' : 'Add'}
+                                    </Button>
+                                ) : null}
+                            </dt>
+                            <dd className="min-w-0 break-all">
+                                {whatsappUsernameEditing ? (
+                                    <div className="flex min-w-0 items-center gap-2">
+                                        <Input
+                                            value={whatsappUsernameDraft}
+                                            onChange={(event) => setWhatsappUsernameDraft(event.target.value)}
+                                            onKeyDown={(event) => {
+                                                if (event.key === 'Enter') void saveWhatsAppUsername();
+                                                if (event.key === 'Escape') setWhatsappUsernameEditing(false);
+                                            }}
+                                            placeholder="e.g. john_smith"
+                                            aria-label="WhatsApp username"
+                                            autoFocus
+                                            className="h-8 min-w-0"
+                                        />
+                                        <Button
+                                            type="ghost"
+                                            variant="tertiary"
+                                            size="icon"
+                                            className="h-8 w-8 shrink-0"
+                                            disabled={whatsappUsernameSaving}
+                                            aria-label="Save WhatsApp username"
+                                            onClick={() => void saveWhatsAppUsername()}
+                                        >
+                                            <Check className="h-4 w-4" />
+                                        </Button>
+                                        <Button
+                                            type="ghost"
+                                            variant="tertiary"
+                                            size="icon"
+                                            className="h-8 w-8 shrink-0"
+                                            disabled={whatsappUsernameSaving}
+                                            aria-label="Cancel editing username"
+                                            onClick={() => setWhatsappUsernameEditing(false)}
+                                        >
+                                            <X className="h-4 w-4" />
+                                        </Button>
+                                    </div>
+                                ) : whatsappUsername ? `@${whatsappUsername}` : 'Not set'}
+                                {!whatsappUsernameEditing && whatsappManualUsername ? (
+                                    <div className="mt-1 space-y-1 text-xs text-muted-foreground">
+                                        <p>This is a local display value. It does not change the user’s WhatsApp account username.</p>
+                                        {whatsappProfileUsername && whatsappProfileUsername !== whatsappManualUsername ? (
+                                            <p>WhatsApp profile username: @{whatsappProfileUsername}</p>
+                                        ) : null}
+                                    </div>
+                                ) : null}
+                                {whatsappUsernameEditing ? (
+                                    <p className="mt-1 text-xs text-muted-foreground">This saves a local display value only; it does not change the user’s WhatsApp account username. Enter the username with or without @.</p>
+                                ) : null}
+                            </dd>
+                        </> : null}
+                        {isWhatsApp && conversationDetails?.whatsappProfile?.userId ? <>
+                            <dt className="text-muted-foreground">Business scoped user ID</dt>
+                            <dd className="break-all">{conversationDetails.whatsappProfile.userId}</dd>
+                        </> : null}
+                        {platformInfo?.recipientId ? <>
+                            <dt className="text-muted-foreground">Profile ID</dt>
+                            <dd className="break-all">{platformInfo.recipientId}</dd>
+                        </> : null}
+                        {platformInfo?.conversationId ? <>
+                            <dt className="text-muted-foreground">Platform conversation</dt>
+                            <dd className="break-all">{platformInfo.conversationId}</dd>
+                        </> : null}
+                        <dt className="text-muted-foreground">Platform</dt>
+                        <dd>{conversation.platform}</dd>
+                        <dt className="text-muted-foreground">Last activity</dt>
+                        <dd>{lastActivity}</dd>
+                        <dt className="text-muted-foreground">Conversation started</dt>
+                        <dd>{createdAt}</dd>
+                        <dt className="text-muted-foreground">Conversation ID</dt>
+                        <dd className="break-all">{conversation.id}</dd>
+                    </dl>
+                </DialogContent>
+            </Dialog>
+
+            <AlertDialog open={trashConfirmationOpen} onOpenChange={setTrashConfirmationOpen}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Move conversation to Trash?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            “{conversation.contactName}” will leave the active inbox. You can still find it in Trash and restore it later.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={conversationActionPending}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            disabled={conversationActionPending}
+                            onClick={() => void performInboxAction('moveToTrash', 'Conversation moved to Trash')}
+                        >
+                            Move to Trash
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
             {/* Messages */}
             <div ref={messagesContainerRef} onScroll={handleMessagesScroll} className="relative min-h-0 flex-1 overflow-y-auto p-6 space-y-4 bg-muted/20">
@@ -1684,12 +1978,12 @@ export default function ConversationPage() {
                             className={`flex items-end gap-3 ${msg.sender === 'agent' ? 'justify-end' : ''}`}
                         >
                             {msg.sender === 'user' && (
-                                <Avatar className="h-8 w-8">
-                                    <AvatarImage
-                                        src={`https://placehold.co/40x40?text=${conversation.avatar}`}
-                                        alt={conversation.contactName}
-                                    />
-                                    <AvatarFallback>{conversation.avatar}</AvatarFallback>
+                                <Avatar className="h-8 w-8" role="img" aria-label={`${conversation.contactName} profile photo unavailable`}>
+                                    <AvatarFallback style={{ backgroundColor: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}>
+                                        {isWhatsApp
+                                            ? whatsappAvatarInitial || <UserRound className="h-4 w-4" aria-hidden="true" />
+                                            : conversation.avatar}
+                                    </AvatarFallback>
                                 </Avatar>
                             )}
                             <div

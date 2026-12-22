@@ -21,6 +21,7 @@ import { getInstagramConversationMessages, type InstagramConversationMessagesRes
 import { findConversationByContactAndChannel, findConversationByPlatformId, createConversation, updateConversation } from '@/services/conversations';
 import { upsertCachedMessage } from '@/services/message-cache';
 import { getFacebookConversationMessages } from '@/services/platform/facebook/conversation.messages.list';
+import { getWhatsAppFallbackName } from '@/services/whatsapp/recipient';
 
 /**
  * Converts an optional Date into an ISO 8601 string so it can be safely
@@ -251,6 +252,102 @@ export async function listConversationsAction({ skip = 0, take = 10, platform, f
  * @returns The serialized conversation, or null if it was not found.
  */
 export async function getConversationAction(id: string) { return serializeConversation(await getOwnedConversation(id)); }
+
+export type ConversationInboxAction = 'archive' | 'unarchive' | 'markUnread' | 'moveToTrash' | 'restoreFromTrash';
+
+/** Update the local inbox state for a conversation owned by the current account. */
+export async function updateConversationInboxAction(id: string, action: ConversationInboxAction) {
+  if (!['archive', 'unarchive', 'markUnread', 'moveToTrash', 'restoreFromTrash'].includes(action)) {
+    throw new Error('Unsupported conversation action.');
+  }
+
+  const conversation = await getOwnedConversation(id);
+  if (!conversation) throw new Error('Conversation not found or access denied.');
+
+  if (action === 'markUnread') {
+    return serializeConversation(await updateConversation(id, { unread: true }));
+  }
+
+  const moreDetails = {
+    ...((conversation.moreDetails as Record<string, unknown> | null) ?? {}),
+  };
+
+  if (action === 'archive') {
+    moreDetails.inboxFilter = 'archived';
+  } else if (action === 'moveToTrash') {
+    moreDetails.inboxFilter = 'trash';
+  } else {
+    delete moreDetails.inboxFilter;
+  }
+
+  return serializeConversation(await updateConversation(id, { moreDetails }));
+}
+
+/** Save or clear the manually supplied WhatsApp username for an owned conversation. */
+export async function updateWhatsAppUsernameAction(id: string, username: string) {
+  const conversation = await getOwnedConversation(id);
+  if (!conversation || conversation.platform.toLowerCase() !== 'whatsapp') {
+    throw new Error('WhatsApp conversation not found or access denied.');
+  }
+  if (typeof username !== 'string') {
+    throw new Error('Enter a valid WhatsApp username.');
+  }
+
+  const normalizedUsername = username.trim().replace(/^@+/, '');
+  if (normalizedUsername.length > 64 || /\s/.test(normalizedUsername)) {
+    throw new Error('Enter a WhatsApp username without spaces.');
+  }
+
+  const moreDetails = {
+    ...((conversation.moreDetails as Record<string, unknown> | null) ?? {}),
+  };
+  const currentProfile = moreDetails.whatsappProfile && typeof moreDetails.whatsappProfile === 'object'
+    ? { ...(moreDetails.whatsappProfile as Record<string, unknown>) }
+    : {};
+  const previousManualUsername = typeof currentProfile.manualUsername === 'string'
+    ? currentProfile.manualUsername.replace(/^@+/, '')
+    : '';
+  const profileUsername = typeof currentProfile.username === 'string'
+    ? currentProfile.username.replace(/^@+/, '')
+    : '';
+
+  if (normalizedUsername) {
+    currentProfile.manualUsername = normalizedUsername;
+    moreDetails.whatsappProfile = currentProfile;
+  } else {
+    delete currentProfile.manualUsername;
+    if (Object.keys(currentProfile).length > 0) {
+      moreDetails.whatsappProfile = currentProfile;
+    } else {
+      delete moreDetails.whatsappProfile;
+    }
+  }
+
+  const currentlyUsingManualUsername = previousManualUsername &&
+    conversation.contactName === `@${previousManualUsername}`;
+  const rawPhoneNumber = typeof currentProfile.phoneNumber === 'string'
+    ? currentProfile.phoneNumber
+    : /^\+?\d+$/.test(conversation.contactId)
+      ? conversation.contactId
+      : undefined;
+  const fallbackName = getWhatsAppFallbackName(rawPhoneNumber);
+  const profileName = typeof currentProfile.name === 'string'
+    ? currentProfile.name.trim()
+    : '';
+  const restoredContactName =
+    profileName ||
+    (profileUsername ? `@${profileUsername}` : fallbackName);
+  const generatedName = /^(?:unknown user|whatsapp user(?:\s+\d+)?)$/i.test(conversation.contactName.trim());
+  const contactName = !normalizedUsername && (currentlyUsingManualUsername || generatedName)
+    ? restoredContactName
+    : conversation.contactName;
+
+  const updated = await updateConversation(id, {
+    contactName,
+    moreDetails,
+  });
+  return serializeConversation(updated);
+}
 
 /**
  * Server action to update the fetch-state metadata of a conversation, which
@@ -528,7 +625,14 @@ export async function listInstagramConversationsAction() {
 
         const localConversation = existing ? await updateConversation(existing.id, {
             ...values,
-            moreDetails: { platformInfo: { conversationId: conversation.id, recipientId: contact?.id } },
+            moreDetails: {
+              ...((existing.moreDetails as Record<string, unknown> | null) ?? {}),
+              platformInfo: {
+                ...(((existing.moreDetails as { platformInfo?: Record<string, unknown> } | null)?.platformInfo) ?? {}),
+                conversationId: conversation.id,
+                recipientId: contact?.id,
+              },
+            },
           }) : await createConversation({
             contactId: conversation.id,
             channelId: account.id,

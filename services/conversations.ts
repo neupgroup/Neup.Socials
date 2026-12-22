@@ -10,7 +10,7 @@
 
 'use server';
 
-import { prisma } from '@neup/core/database/prisma';
+import { Prisma, prisma } from '@neup/core/database/prisma';
 
 /**
  * Inbox filter for conversations.
@@ -18,6 +18,42 @@ import { prisma } from '@neup/core/database/prisma';
  * `moreDetails.inboxFilter` (JSON).
  */
 export type ConversationFilter = 'unread' | 'sent' | 'starred' | 'archived' | 'trash';
+
+type ConversationQuery = {
+  skip?: number;
+  take?: number;
+  platform?: string;
+  filter?: ConversationFilter;
+  channelBindings?: { platform: string; channelId: string }[];
+};
+
+// Build a parameterized PostgreSQL predicate so missing inboxFilter metadata is
+// treated as active, while archived and trashed conversations stay out of the inbox.
+function buildConversationWhereClause({ platform, filter, channelBindings }: ConversationQuery = {}) {
+  const conditions: Prisma.Sql[] = [];
+
+  if (channelBindings) {
+    conditions.push(channelBindings.length
+      ? Prisma.sql`(${Prisma.join(channelBindings.map(({ platform: channelPlatform, channelId }) => Prisma.sql`("channelId" = ${channelId} AND LOWER("platform") = LOWER(${channelPlatform}))`), ' OR ')})`
+      : Prisma.sql`FALSE`);
+  }
+
+  if (platform) {
+    conditions.push(Prisma.sql`LOWER("platform") = LOWER(${platform})`);
+  }
+
+  const folder = Prisma.sql`COALESCE("moreDetails"->>'inboxFilter', '')`;
+  if (filter === 'unread') {
+    conditions.push(Prisma.sql`"unread" = TRUE`);
+    conditions.push(Prisma.sql`${folder} NOT IN ('archived', 'trash')`);
+  } else if (filter === 'archived' || filter === 'trash' || filter === 'sent' || filter === 'starred') {
+    conditions.push(Prisma.sql`${folder} = ${filter}`);
+  } else {
+    conditions.push(Prisma.sql`${folder} NOT IN ('archived', 'trash')`);
+  }
+
+  return conditions.length ? Prisma.join(conditions, ' AND ') : Prisma.sql`TRUE`;
+}
 
 /**
  * Lists conversations, newest message first.
@@ -29,18 +65,19 @@ export type ConversationFilter = 'unread' | 'sent' | 'starred' | 'archived' | 't
  * @param options.filter - Inbox filter to apply.
  * @returns The matching conversations ordered by `lastMessageAt` then `id`, descending.
  */
-export const listConversations = async ({ skip = 0, take = 10, platform, filter, channelBindings }: { skip?: number; take?: number; platform?: string; filter?: ConversationFilter; channelBindings?: { platform: string; channelId: string }[] } = {}) =>
-  prisma.conversation.findMany({
-    where: {
-      ...(channelBindings ? { OR: channelBindings.map(({ platform: channelPlatform, channelId }) => ({ channelId, platform: { equals: channelPlatform, mode: 'insensitive' as const } })) } : {}),
-      ...(platform ? { platform: { equals: platform, mode: 'insensitive' as const } } : {}),
-      ...(filter === 'unread' ? { unread: true } : {}),
-      ...(filter && filter !== 'unread' ? { moreDetails: { path: ['inboxFilter'], equals: filter } } : {}),
-    },
-    orderBy: [{ lastMessageAt: 'desc' }, { id: 'desc' }],
-    skip,
-    take,
-  });
+export const listConversations = async ({ skip = 0, take = 10, ...query }: ConversationQuery = {}) => {
+  const where = buildConversationWhereClause(query);
+  type ConversationRecord = Awaited<ReturnType<typeof prisma.conversation.findMany>>[number];
+
+  return prisma.$queryRaw<ConversationRecord[]>(Prisma.sql`
+    SELECT *
+    FROM "conversations"
+    WHERE ${where}
+    ORDER BY "lastMessageAt" DESC, "id" DESC
+    OFFSET ${skip}
+    LIMIT ${take}
+  `);
+};
 
 /**
  * Counts conversations matching the same filters as {@link listConversations}.
@@ -49,15 +86,16 @@ export const listConversations = async ({ skip = 0, take = 10, platform, filter,
  * @param filter - Inbox filter to apply.
  * @returns The number of matching conversations.
  */
-export const countConversations = async (platform?: string, filter?: ConversationFilter, channelBindings?: { platform: string; channelId: string }[]) =>
-  prisma.conversation.count({
-    where: {
-      ...(channelBindings ? { OR: channelBindings.map(({ platform: channelPlatform, channelId }) => ({ channelId, platform: { equals: channelPlatform, mode: 'insensitive' as const } })) } : {}),
-      ...(platform ? { platform: { equals: platform, mode: 'insensitive' as const } } : {}),
-      ...(filter === 'unread' ? { unread: true } : {}),
-      ...(filter && filter !== 'unread' ? { moreDetails: { path: ['inboxFilter'], equals: filter } } : {}),
-    },
-  });
+export const countConversations = async (platform?: string, filter?: ConversationFilter, channelBindings?: { platform: string; channelId: string }[]) => {
+  const where = buildConversationWhereClause({ platform, filter, channelBindings });
+  const [result] = await prisma.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
+    SELECT COUNT(*) AS "count"
+    FROM "conversations"
+    WHERE ${where}
+  `);
+
+  return Number(result?.count ?? 0);
+};
 
 /**
  * Gets a conversation by its internal ID.

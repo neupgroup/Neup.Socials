@@ -11,11 +11,12 @@ import {
     Search,
     Hash,
     Bell,
+    UserRound,
 } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 import { NavButton } from '@neup/components/ui/navbutton';
-import { Avatar, AvatarFallback, AvatarImage } from '@neup/components/ui/avatar';
+import { Avatar, AvatarFallback } from '@neup/components/ui/avatar';
 import { Input } from '@neup/components/ui/input';
 import { Badge } from '@neup/components/ui/badge';
 import { formatDistanceToNow } from 'date-fns';
@@ -58,6 +59,7 @@ type Conversation = {
     lastMessageAt: string | null;
     avatar: string;
     unread: boolean;
+    moreDetails?: unknown;
 };
 
 type CurrentAccount = {
@@ -259,7 +261,33 @@ function InboxSidebarContent({
                             </div>
                         ) : (
                             <div className="space-y-1">
-                                {conversations.map((conversation) => (
+                                {conversations.map((conversation) => {
+                                    const conversationDetails = conversation.moreDetails as {
+                                        platformInfo?: { username?: string };
+                                        whatsappProfile?: { username?: string; manualUsername?: string };
+                                    } | null | undefined;
+                                    const isWhatsApp = conversation.platform.toLowerCase() === 'whatsapp';
+                                    const manualWhatsAppUsername = isWhatsApp
+                                        ? conversationDetails?.whatsappProfile?.manualUsername?.replace(/^@+/, '')
+                                        : undefined;
+                                    const profileWhatsAppUsername = isWhatsApp
+                                        ? (conversationDetails?.whatsappProfile?.username || conversationDetails?.platformInfo?.username)?.replace(/^@+/, '')
+                                        : undefined;
+                                    const effectiveWhatsAppUsername = manualWhatsAppUsername || profileWhatsAppUsername;
+                                    const whatsappNameFallback = conversation.contactName?.trim() ?? '';
+                                    const whatsappAvatarSource = effectiveWhatsAppUsername || (
+                                        whatsappNameFallback && !/^(?:WhatsApp User(?:\s+\d+)?|Unknown User|\+?[\d\s().-]+)$/i.test(whatsappNameFallback)
+                                            ? whatsappNameFallback
+                                            : ''
+                                    );
+                                    const whatsappAvatarInitial = isWhatsApp
+                                        ? whatsappAvatarSource.replace(/^@+/, '').match(/[\p{L}\p{N}]/u)?.[0]?.toLocaleUpperCase()
+                                        : undefined;
+                                    const displayContactName = manualWhatsAppUsername
+                                        ? `@${manualWhatsAppUsername}`
+                                        : conversation.contactName;
+
+                                    return (
                                     <Link
                                         key={conversation.id}
                                         href={
@@ -280,13 +308,11 @@ function InboxSidebarContent({
                                             }`}
                                         >
                                             <div className="relative flex-shrink-0">
-                                                <Avatar className="h-10 w-10">
-                                                    <AvatarImage
-                                                        src={`https://placehold.co/40x40?text=${conversation.avatar}`}
-                                                        alt={conversation.contactName}
-                                                    />
-                                                    <AvatarFallback>
-                                                        {conversation.avatar}
+                                                <Avatar className="h-10 w-10" role="img" aria-label={`${displayContactName} profile photo unavailable`}>
+                                                    <AvatarFallback style={{ backgroundColor: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}>
+                                                        {isWhatsApp
+                                                            ? whatsappAvatarInitial || <UserRound className="h-5 w-5" aria-hidden="true" />
+                                                            : conversation.avatar}
                                                     </AvatarFallback>
                                                 </Avatar>
 
@@ -300,7 +326,7 @@ function InboxSidebarContent({
                                             <div className="flex-1 min-w-0">
                                                 <div className="flex items-center justify-between gap-2 mb-0.5">
                                                     <p className="text-sm font-semibold truncate">
-                                                        {conversation.contactName}
+                                                        {displayContactName}
                                                     </p>
 
                                                     <span className="text-xs text-muted-foreground flex-shrink-0">
@@ -327,7 +353,8 @@ function InboxSidebarContent({
                                             </div>
                                         </div>
                                     </Link>
-                                ))}
+                                    );
+                                })}
 
                                 {loadingMore && (
                                     <div className="px-3 py-3 text-center text-xs text-muted-foreground">
@@ -418,6 +445,12 @@ function InboxLayoutContent({
             setLoadingMore(false);
         }
     }, [conversations.length, hasMore, loadingMore, platform, filter]);
+
+    React.useEffect(() => {
+        const refreshInbox = () => void fetchConversations();
+        window.addEventListener('neup:inbox-refresh', refreshInbox);
+        return () => window.removeEventListener('neup:inbox-refresh', refreshInbox);
+    }, [fetchConversations]);
 
     React.useEffect(() => {
         fetchRequestRef.current += 1;
