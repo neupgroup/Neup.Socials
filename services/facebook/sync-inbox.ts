@@ -103,7 +103,14 @@ async function upsertConversationMessage(params: {
       lastMessageAt: timestamp,
       unread: true,
       avatar: conversation.avatar || avatar,
-      moreDetails: { platformInfo: { conversationId: platformConversationId, pageId } },
+      moreDetails: {
+        ...((conversation.moreDetails as Record<string, unknown> | null) ?? {}),
+        platformInfo: {
+          ...(((conversation.moreDetails as { platformInfo?: Record<string, unknown> } | null)?.platformInfo) ?? {}),
+          conversationId: platformConversationId,
+          pageId,
+        },
+      },
     });
   }
 
