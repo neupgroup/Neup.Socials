@@ -35,6 +35,12 @@ type MessageContext = {
   userProfileName?: string;
   userProfileUsername?: string;
   callEvent?: string | null;
+  messageDirection?: 'received' | 'sent';
+  callPermission?: {
+    response: 'accept' | 'reject';
+    isPermanent?: boolean;
+    expirationTimestamp?: string;
+  };
   media?: {
     mediaId: string;
     fileName?: string;
@@ -50,7 +56,7 @@ type MessageContext = {
 };
 
 function extractCommonInfo(value: any, item: any) {
-  const fromIdentifier = item.from ?? item.from_user_id;
+  const fromIdentifier = item.from ?? item.from_user_id ?? item.from_parent_user_id;
   const businessPhoneNumberId = value.metadata?.phone_number_id;
   const normalizeMatchId = (id: unknown) => {
     if (typeof id !== 'string' || !id.trim()) return undefined;
@@ -177,6 +183,8 @@ async function saveMessageToConversation(context: MessageContext) {
     userProfileName,
     userProfileUsername,
     callEvent,
+    messageDirection,
+    callPermission,
     media,
     interactive,
   } = context;
@@ -357,13 +365,14 @@ async function saveMessageToConversation(context: MessageContext) {
             ? `[${unavailableAttachment.type} too large]`
             : ''),
       senderId: null,
-      direction: 'received',
+      direction: messageDirection ?? 'received',
       messageTime: msgTimestamp,
       type,
       platformInfo: {
         sender: fromIdentifier,
         receiver: channelId,
         ...(callEvent ? { callEvent } : {}),
+        ...(callPermission ? { callPermission } : {}),
         ...(interactive ? { interactive } : {}),
         ...(
           storedAttachment || unavailableAttachment
@@ -422,7 +431,7 @@ async function saveMessageToConversation(context: MessageContext) {
     ...(userId && conversation.contactId !== userId ? { contactId: userId } : {}),
     lastMessage,
     lastMessageAt: msgTimestamp,
-    unread: true,
+    unread: messageDirection === 'sent' ? false : true,
     ...((knownProfileName || knownProfileUsername || knownPhoneNumber) && canRefreshContactName
       ? {
           contactName: refreshedContactName,
@@ -431,11 +440,25 @@ async function saveMessageToConversation(context: MessageContext) {
             : {}),
         }
       : {}),
-    ...(hasWhatsAppProfileDetails
+    ...(hasWhatsAppProfileDetails || callPermission
       ? {
           moreDetails: {
             ...currentDetails,
-            whatsappProfile: { ...currentProfile, ...whatsappProfile },
+            ...(hasWhatsAppProfileDetails
+              ? { whatsappProfile: { ...currentProfile, ...whatsappProfile } }
+              : {}),
+            ...(callPermission
+              ? {
+                  whatsappCallPermission: {
+                    response: callPermission.response,
+                    isPermanent: callPermission.isPermanent ?? false,
+                    ...(callPermission.expirationTimestamp
+                      ? { expirationTimestamp: callPermission.expirationTimestamp }
+                      : {}),
+                    updatedAt: msgTimestamp.toISOString(),
+                  },
+                }
+              : {}),
           },
         }
       : {}),
@@ -444,6 +467,96 @@ async function saveMessageToConversation(context: MessageContext) {
   console.log(
     `[WhatsApp Webhook] Successfully processed ${type}: ${platformMessageId}`
   );
+}
+
+function parseCallAttemptCallback(value: unknown) {
+  if (typeof value !== 'string' || !value.startsWith('neup-call:v1:')) {
+    return null;
+  }
+
+  const remainder = value.slice('neup-call:v1:'.length);
+  const separator = remainder.lastIndexOf(':');
+  if (separator < 1) return null;
+
+  const conversationId = remainder.slice(0, separator);
+  const attemptId = remainder.slice(separator + 1);
+  if (!/^[0-9a-f-]{36}$/i.test(attemptId)) return null;
+  return { conversationId, attemptId };
+}
+
+async function updateBusinessInitiatedCallState(
+  call: any,
+  account: any,
+  statusEvent?: any,
+) {
+  const callback = parseCallAttemptCallback(
+    call?.biz_opaque_callback_data ?? statusEvent?.biz_opaque_callback_data,
+  );
+  if (!callback) return;
+
+  const conversation = await dataStore.conversations.getById(callback.conversationId);
+  if (
+    !conversation ||
+    conversation.platform !== 'WhatsApp' ||
+    (conversation.channelId !== account.id && conversation.channelId !== account.platformId)
+  ) {
+    console.warn('[WhatsApp Webhook] Call callback does not match a WhatsApp conversation.');
+    return;
+  }
+
+  const details = conversation.moreDetails && typeof conversation.moreDetails === 'object'
+    ? conversation.moreDetails as Record<string, unknown>
+    : {};
+  const savedCall = details.whatsappCall && typeof details.whatsappCall === 'object'
+    ? details.whatsappCall as Record<string, unknown>
+    : {};
+  if (savedCall.attemptId !== callback.attemptId) return;
+  if (['ended', 'rejected', 'failed'].includes(String(savedCall.status))) return;
+
+  const event = typeof call?.event === 'string' ? call.event.toLowerCase() : '';
+  const status = typeof statusEvent?.status === 'string'
+    ? statusEvent.status.toUpperCase()
+    : '';
+  let nextStatus = typeof savedCall.status === 'string' ? savedCall.status : 'initiating';
+
+  if (event === 'connect') nextStatus = 'connecting';
+  if (status === 'RINGING') nextStatus = 'ringing';
+  if (status === 'ACCEPTED') nextStatus = 'accepted';
+  if (status === 'REJECTED') nextStatus = 'rejected';
+  if (event === 'terminate') {
+    const outcomes = Array.isArray(call?.status)
+      ? call.status.map((entry: unknown) => String(entry).toLowerCase())
+      : [];
+    nextStatus = outcomes.includes('failed') ? 'failed' : 'ended';
+  }
+
+  const session = call?.session;
+  const answerSdp =
+    event === 'connect' &&
+    session?.sdp_type === 'answer' &&
+    typeof session.sdp === 'string' &&
+    !savedCall.answerConsumedAt
+      ? session.sdp
+      : undefined;
+  const timestamp = new Date().toISOString();
+
+  await dataStore.conversations.update(conversation.id, {
+    moreDetails: {
+      ...details,
+      whatsappCall: {
+        ...savedCall,
+        attemptId: callback.attemptId,
+        ...(typeof call?.id === 'string' ? { callId: call.id } : {}),
+        ...(typeof statusEvent?.id === 'string' ? { callId: statusEvent.id } : {}),
+        status: nextStatus,
+        ...(answerSdp ? { answerSdp } : {}),
+        ...(event === 'terminate' ? { answerSdp: null } : {}),
+        ...(typeof call?.event === 'string' ? { lastEvent: call.event } : {}),
+        ...(status ? { lastStatus: status } : {}),
+        updatedAt: timestamp,
+      },
+    },
+  });
 }
 
 async function updateWhatsAppMessageStatus(
@@ -572,6 +685,37 @@ export async function handleWhatsAppMessages(value: any) {
       const interactivePayload = message.interactive;
       const replyType = interactivePayload?.type;
 
+      if (replyType === 'call_permission_reply') {
+        const permissionReply = interactivePayload.call_permission_reply;
+        if (!['accept', 'reject'].includes(permissionReply?.response)) {
+          console.warn('[WhatsApp Webhook] Skipping invalid call permission reply.');
+          continue;
+        }
+
+        const response = permissionReply.response as 'accept' | 'reject';
+        const context: MessageContext = {
+          platformMessageId: message.id,
+          text: response === 'accept'
+            ? 'Customer accepted WhatsApp call permission'
+            : 'Customer declined WhatsApp call permission',
+          timestamp: message.timestamp,
+          type: 'interactive',
+          ...extractCommonInfo(value, message),
+          callPermission: {
+            response,
+            ...(typeof permissionReply.is_permanent === 'boolean'
+              ? { isPermanent: permissionReply.is_permanent }
+              : {}),
+            ...(typeof permissionReply.expiration_timestamp === 'string'
+              ? { expirationTimestamp: permissionReply.expiration_timestamp }
+              : {}),
+          },
+        };
+
+        await saveMessageToConversation(context);
+        continue;
+      }
+
       const selectedReply =
         replyType === 'button_reply'
           ? interactivePayload.button_reply
@@ -651,23 +795,51 @@ export async function handleWhatsAppMessages(value: any) {
 }
 
 export async function handleWhatsAppCalls(value: any) {
-  if (!Array.isArray(value.calls) || value.calls.length === 0) {
-    return;
+  const businessPhoneNumberId = value?.metadata?.phone_number_id;
+  if (typeof businessPhoneNumberId !== 'string' || !businessPhoneNumberId) return;
+  const account = await findUniqueWhatsAppAccount(businessPhoneNumberId);
+
+  if (Array.isArray(value.statuses)) {
+    for (const statusEvent of value.statuses) {
+      if (statusEvent?.type !== 'call') continue;
+      await updateBusinessInitiatedCallState(undefined, account, statusEvent);
+    }
   }
 
+  if (!Array.isArray(value.calls) || value.calls.length === 0) return;
+
   for (const call of value.calls) {
-    if (!call.id || !call.from || !call.timestamp || !call.event) {
+    if (!call?.id || !call?.timestamp || !call?.event) {
       console.warn('[WhatsApp Webhook] Skipping incomplete call event.');
       continue;
     }
 
+    const businessInitiated = call.direction === 'BUSINESS_INITIATED';
+    const sender = businessInitiated
+      ? {
+          from: call.to ?? call.to_user_id ?? call.to_parent_user_id,
+          from_user_id: call.to_user_id,
+          from_parent_user_id: call.to_parent_user_id,
+        }
+      : call;
+    const fromIdentifier = sender.from ?? sender.from_user_id ?? sender.from_parent_user_id;
+    if (typeof fromIdentifier !== 'string' || !fromIdentifier) {
+      console.warn('[WhatsApp Webhook] Skipping call event with no WhatsApp recipient.');
+      continue;
+    }
+
+    if (businessInitiated) {
+      await updateBusinessInitiatedCallState(call, account);
+    }
+
     const context: MessageContext = {
       platformMessageId: call.id,
-      text: `Call ${call.event} - from ${call.from}`,
+      text: `WhatsApp voice call (${call.event})`,
       timestamp: call.timestamp,
       type: 'call',
       callEvent: call.event,
-      ...extractCommonInfo(value, call),
+      messageDirection: businessInitiated ? 'sent' : 'received',
+      ...extractCommonInfo(value, sender),
     };
 
     await saveMessageToConversation(context);
