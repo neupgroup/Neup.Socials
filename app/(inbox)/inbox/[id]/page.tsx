@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { Avatar, AvatarFallback, AvatarImage } from '@neup/components/ui/avatar';
 import { Input } from '@neup/components/ui/input';
 import { Button } from '@neup/components/ui/button';
-import { Send, Loader2, Twitter, Facebook, Linkedin, MoreVertical, Phone, Video, Info, ExternalLink, Play, Reply, Check, CheckCheck, AlertCircle, Paperclip, X, ListChecks, UserRound } from 'lucide-react';
+import { Send, Loader2, Twitter, Facebook, Linkedin, MoreVertical, Video, Info, ExternalLink, Play, Reply, Check, CheckCheck, AlertCircle, Paperclip, X, ListChecks, UserRound } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { sendReplyAction } from '@/services/inbox/sender';
 import { useToast } from '@neup/core/hooks/useToast';
@@ -46,6 +46,7 @@ import {
 import { recordOutgoingMessageAction } from '@/services/messages/actions';
 import { normalizeInstagramAttachment } from '@/services/platform/instagram/attachments';
 import { makeAppPath } from '@neup/core/appconfig';
+import { WhatsAppVoiceCallButton } from './whatsapp-voice-call';
 
 type WhatsAppTemplateOption = {
     id: string;
@@ -1766,9 +1767,11 @@ export default function ConversationPage() {
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
-                        <Button type="ghost" variant="tertiary" size="icon" disabled aria-label="Voice calling is not configured yet" title="Voice calling is not configured yet">
-                            <Phone className="h-4 w-4" />
-                        </Button>
+                        <WhatsAppVoiceCallButton
+                            conversationId={conversation.id}
+                            contactName={whatsappDisplayName}
+                            disabled={!isWhatsApp}
+                        />
                         <Button type="ghost" variant="tertiary" size="icon" disabled aria-label="Video calling is not available" title="Video calling is not available">
                             <Video className="h-4 w-4" />
                         </Button>
